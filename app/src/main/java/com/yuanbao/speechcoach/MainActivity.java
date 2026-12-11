@@ -249,13 +249,14 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             if (parsed.isEmpty()) for (String[] q : DEFAULT_QUESTIONS) parsed.add(q);
+            final boolean fromCloud = body != null;   // body 被重新赋值，lambda 里要用 final 副本
             ui.post(() -> {
                 questions.clear(); questions.addAll(parsed);
                 qAdapter.clear();
                 for (String[] q : parsed) qAdapter.add(q[0] + "  ·  " + q[1]);
                 qAdapter.notifyDataSetChanged();
                 if (!parsed.isEmpty()) promptView.setText(parsed.get(0)[2]);
-                appendLog("题目已加载 " + parsed.size() + " 题" + (body == null ? "（离线兜底）" : "（云端最新）"));
+                appendLog("题目已加载 " + parsed.size() + " 题" + (fromCloud ? "（云端最新）" : "（离线兜底）"));
             });
         }).start();
     }
