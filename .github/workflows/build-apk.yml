@@ -1,0 +1,94 @@
+name: 构建 APK 并发布固定直链
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  # 这四项在每次构建里强制校验：漂移就直接失败，保证「不用卸载重装」
+  PACKAGE_NAME: com.yuanbao.speechcoach
+  APK_NAME: speech-coach.apk
+  RELEASE_TAG: v0.1.0
+  KEYSTORE_PATH: android/debug.keystore
+  KEYSTORE_ALIAS: androiddebugkey
+  KEYSTORE_PASS: android
+  CERT_SHA256: 6E7C94304114E2F5CDE4C9DCFB65C0166AA3C0108EDF1BD0A4E9DF88D687A165
+
+jobs:
+  build:
+    name: 固定包名 / 固定签名 / 固定直链
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 环境（含 wrapper 校验与依赖缓存）
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK 组件（runner 自带 SDK，补齐 platform / build-tools）
+        run: |
+          set -e
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKM="$(command -v sdkmanager || true)"
+          [ -n "$SDKM" ] || SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" --version
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "platform-tools" || true
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: 契约校验（包名 / 签名证书 / 题目文件）
+        run: |
+          set -e
+          grep -q "applicationId = \"$PACKAGE_NAME\"" app/build.gradle.kts
+          grep -q "namespace = \"$PACKAGE_NAME\"" app/build.gradle.kts
+          grep -q "RELAY_REPO = \"speech-coach-relay\"" app/src/main/java/com/yuanbao/speechcoach/MainActivity.java
+          keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" -alias "$KEYSTORE_ALIAS" \
+            | tr -d ':' | grep -qi "$CERT_SHA256" || { echo "::error::签名证书指纹漂移"; exit 1; }
+          python3 tools/check_contract.py
+          echo "[CONTRACT] 包名 $PACKAGE_NAME / 证书 $CERT_SHA256 / 中转仓 speech-coach-relay 一致"
+
+      - name: 构建 Release APK（versionCode 随 run_number 递增）
+        run: |
+          set -e
+          ./gradlew assembleRelease --no-daemon -PciVersionCode=${{ github.run_number }}
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: 验签 + 生成固定直链产物
+        run: |
+          set -e
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apksigner.txt
+          CERT=$(grep -m1 'SHA-256 digest' apksigner.txt | sed 's/.*digest: //' | tr -d ' ' | tr '[:lower:]' '[:upper:]')
+          echo "[SIGN] $CERT"
+          [ "$CERT" = "$CERT_SHA256" ] || { echo "::error::APK 签名证书不是固定证书"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='$PACKAGE_NAME'" \
+            || { echo "::error::APK 包名漂移"; exit 1; }
+          cp "$APK" "$APK_NAME"
+          sha256sum "$APK_NAME" > SHA256SUMS.txt
+          echo "[OUT] $APK_NAME $(stat -c%s "$APK_NAME") bytes · versionCode ${{ github.run_number }}"
+
+      - name: 发布固定直链（同名 asset 覆盖，地址永久不变）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
+            gh release create "$RELEASE_TAG" --title "开口练习 · 交题（固定直链）" \
+              --notes "包名 $PACKAGE_NAME 与签名证书永久固定，每次 push 覆盖同名 APK；直接覆盖安装，不用卸载。"
+          gh release upload "$RELEASE_TAG" "$APK_NAME" SHA256SUMS.txt --clobber
+          echo "[URL] https://github.com/${{ github.repository }}/releases/download/$RELEASE_TAG/$APK_NAME"
