@@ -104,6 +104,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     // 我的页
     private TextView meStats, meBest, meDays, uploadBtn, meStatus, meLog;
+    private final TextView[] settingRows = new TextView[7];
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -337,6 +338,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             row.setMinHeight(dp(52));
             row.setPadding(0, dp(10), 0, dp(10));
             row.setOnClickListener(acts[i]);
+            settingRows[i] = row;
             out.addView(row);
             View line = new View(this);
             line.setBackgroundColor(Ui.RULE);
@@ -513,6 +515,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     // ── 我的页数据 ──────────────────────────────────────────────
     private void renderMe() {
         if (meStats == null) return;
+        String[] names = {"GitHub 令牌", "通过分数线", "打分灵敏度", "深色",
+                          "大字号", "清除本机记录", "关于这个软件"};
+        for (int i = 0; i < settingRows.length; i++) {
+            if (settingRows[i] != null)
+                settingRows[i].setText(names[i] + "     " + settingValue(i));
+        }
         int avg = scoreN == 0 ? 0 : Math.round((float) scoreSum / scoreN);
         meStats.setText("已过 " + passed.size() + " / " + Math.max(cards.size(), 1)
                 + " 句     平均 " + avg + " 分     连过 " + streak + " 天");
@@ -626,7 +634,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         String verdict = r.pass ? "这句过了  " + r.score : "差一点  " + r.score;
         verdictChip.setText(verdict);
         verdictChip.setVisibility(View.VISIBLE);
-        ((GradientDrawable) verdictChip.getBackground()).setColor(r.pass ? Ui.FROST : Ui.FROST);
+        ((GradientDrawable) verdictChip.getBackground()).setColor(Ui.FROST);
         verdictChip.setTextColor(r.pass ? Ui.PINE : Ui.VERM);
         ruler.setBackgroundColor(r.pass ? Ui.PINE : Ui.RULE);
         practiceStatus.setText(r.tip);
@@ -690,8 +698,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     @Override public void onInit(int status) {
         if (status == TextToSpeech.SUCCESS) {
-            try { tts.setLanguage(Locale.CHINESE); } catch (Exception ignored) { }
-            ttsReady = true;
+            try {
+                int r = tts.setLanguage(Locale.CHINESE);
+                ttsReady = r != TextToSpeech.LANG_MISSING_DATA
+                        && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                if (!ttsReady) appendLog("本机没有中文示范音，示范键会提示");
+            } catch (Exception e) { ttsReady = false; }
         }
     }
 
@@ -727,7 +739,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 if (v.isEmpty()) { toast("令牌不能为空"); return; }
                 prefs.edit().putString(KEY_TOKEN, v).apply();
                 refreshStatus(); appendLog("令牌已存到本机");
-                switchPage(PAGE_ME); renderMe();
+                renderMe();
             })
             .setNegativeButton("以后再说", null).show();
     }
