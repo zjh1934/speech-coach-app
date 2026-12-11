@@ -60,6 +60,17 @@ chk("syncCommands" in main and "applyConfig" in main and "buildSnapshot" in main
     "v4 远程控制面未接进主界面")
 chk("setAutoStopListener" in main and "stopAndScore()" in remote+main,
     "B1 自动结束回调缺失")
+# v4.1 真机截图反馈：布局塌缩 + 两处 review 抓到的反模式，全部防回归
+chk("private View buildPractice()" in main, "B8 练习页根布局未改成 FrameLayout")
+chk("new LinearLayout.LayoutParams(dp(5), -1)" not in main, "B8 旧竖线脆写法回归")
+chk("inner.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f))" not in main,
+    "B8 中间 spacer 反模式回归")
+chk("col.addView(head, new LinearLayout.LayoutParams(-1, 0, 1f))" in main,
+    "B8 头部吃剩余的稳结构缺失")
+chk("col.addView(dock, new LinearLayout.LayoutParams(-1, -2))" in main,
+    "B8 底部 dock 贴底结构缺失")
+chk("LinearLayout.LayoutParams(-1, dp(88), 1f)" not in main, "B9 重读键 width=-1 反模式回归")
+chk("i == p ? Ui.ACCENT : Ui.INK" in main, "B10 底部 tab 对比度修复被改坏")
 chk("setMaxLines(4)" in main, "B3 长句行数修复被改坏")
 chk("HorizontalScrollView.LayoutParams" in main, "B5 布局参数修复被改坏")
 chk("KEY_PAGE" in main, "B4 页面恢复被改坏")

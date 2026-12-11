@@ -18,6 +18,17 @@ https://github.com/zjh1934/speech-coach-app/releases/download/v0.1.0/speech-coac
 
 > 包名 `com.yuanbao.speechcoach`、签名证书、Release tag + 同名 asset 三件固定，`versionCode` 随 run_number 递增 → **更新直接覆盖安装，不用卸载**。CI 构建前后各验一次证书指纹、aapt 验包名。
 
+## v4.1（真机截图反馈修版）
+
+用户装 v4 后发回一张真机截图：整屏空白，只有「高情商 守边界」胶囊飘在屏幕中间，句子、波形、主按钮全不见。定位为**布局塌缩**，不是配色问题：
+
+- `Ui.hbox` 默认带 `CENTER_VERTICAL`，又在横向容器里塞了 `MATCH_PARENT` 竖线，内层再加一个 `weight` 弹性占位 → 长屏测量时内层高度按 wrap 算并被整体垂直居中，其余控件被挤成 0 高度。
+- **修法**：练习页根改 `FrameLayout`，竖线绝对定位；内容列改成「句子区 `weight=1` 吃剩余并贴顶 + 底部 dock wrap 贴底」，删掉中间 spacer 和嵌套 weight。长屏短屏都不塌。
+- 顺手再修两处：不过时「再读一遍」的 `width=-1` 反模式（会把另一个键挤没）、底部 tab 文字对比度不足（`QUIET`→`INK`，并加底部留白避开手势条）。
+- 这三条已写进 `tools/check_contract.py` 防回归。截图里的红色半圆是系统录屏/触摸指示悬浮球，不是 APP 控件。
+
+> 布局结构编译在 APK 里，这版需要**覆盖安装一次**；之后配色、语料、打分、功能、调试指令仍全部走仓库，永不重装。见 [REMOTE.md](REMOTE.md)。
+
 ## v4 改了什么
 
 - **配色重做**：上一版墨红墨绿太沉闷。按 Anthropic 官方 [frontend-design Skill](design/SKILL.md) 再走一遍两遍法，出 [DESIGN_PLAN_v4.md](design/DESIGN_PLAN_v4.md)——**「亮话 · Clear Reply」**：冷亮晴白底、靛字、晴蓝辅助线、杏色状态；主按钮是**靛底杏字**，不是学习类 App 的蓝底白字。自查推翻了「蓝色主按钮」这个更隐蔽的默认。
@@ -27,7 +38,7 @@ https://github.com/zjh1934/speech-coach-app/releases/download/v0.1.0/speech-coac
   - APP 在启动 / 每读完一句 / 上传日志后 / 切到「我的」/ 点「同步一次」时拉指令。
 - **顺手修了 6 个 bug**：录音自动到时不再卡死在「录音中」、不过时重读键铺满整行、长句不再被截断、切深色后回到原来那页、语料筛选布局参数规范化、远程配色不被深浅主题冲掉。
 - **功能仍是全的**：练习（点击说 / 实时声纹 / 四维打分 / 过不过卡关 / TTS 示范 / 跳过 / 收藏 / 详情 / 九种状态）、语料（六类筛选 / 按句跳转 / 贴自己收的好话 / 云端拉最新 / 离线内置 60 句）、我的（进度 / 七日格 / 均分 / 最常卡住 / 日志上传 / 远程状态）、设置七项。
-- **不变的底层**：AudioRecord 16k PCM 只在内存；固定包名 / 固定证书 / 固定直链；日志与快照里没有令牌、没有音频、没有声纹。`versionName` 升 `0.4.x`。
+- **不变的底层**：AudioRecord 16k PCM 只在内存；固定包名 / 固定证书 / 固定直链；日志与快照里没有令牌、没有音频、没有声纹。`versionName` 升 `0.4.1.x`。
 
 ## 怎么用
 

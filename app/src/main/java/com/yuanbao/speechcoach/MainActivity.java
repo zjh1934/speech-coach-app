@@ -92,7 +92,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private int configVersion = 0, executedCount = 0;
 
     private FrameLayout content;
-    private LinearLayout practiceView, libraryView, meView, rootView, tabBarView;
+    private View practiceView;
+    private LinearLayout libraryView, meView, rootView, tabBarView;
     private final TextView[] tabs = new TextView[3];
     private final TextView[] settingRows = new TextView[7];
 
@@ -162,18 +163,18 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         tabBarView = Ui.hbox(this);
         tabBarView.setBackgroundColor(Ui.HAZE);
-        tabBarView.setPadding(dp(12), dp(4), dp(12), dp(4));
+        tabBarView.setPadding(dp(12), dp(6), dp(12), dp(12));   // B10：底部留白避开手势条
         String[] names = {"练习", "语料", "我的"};
         for (int i = 0; i < 3; i++) {
             final int p = i;
-            TextView t = Ui.label(this, names[i], 17, Ui.QUIET, false);
+            TextView t = Ui.label(this, names[i], 17, Ui.INK, false);   // B10：QUIET 在 HAZE 上太淡
             t.setGravity(Gravity.CENTER);
             t.setMinHeight(dp(48));
             t.setOnClickListener(v -> switchPage(p));
             tabBarView.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
             tabs[i] = t;
         }
-        rootView.addView(tabBarView, new LinearLayout.LayoutParams(-1, dp(56)));
+        rootView.addView(tabBarView, new LinearLayout.LayoutParams(-1, -2));
         setContentView(rootView);
         switchPage(page);   // B4：重建后回到原来那一页
     }
@@ -185,7 +186,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         libraryView.setVisibility(p == PAGE_LIBRARY ? View.VISIBLE : View.GONE);
         meView.setVisibility(p == PAGE_ME ? View.VISIBLE : View.GONE);
         for (int i = 0; i < 3; i++) {
-            tabs[i].setTextColor(i == p ? Ui.ACCENT : Ui.QUIET);
+            tabs[i].setTextColor(i == p ? Ui.ACCENT : Ui.INK);   // B10
             tabs[i].setTypeface(i == p ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
         if (p == PAGE_LIBRARY) renderLibrary();
@@ -193,33 +194,46 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
 
     // ── 练习页：台词纸，不滚动 ──────────────────────────────────
-    private LinearLayout buildPractice() {
-        LinearLayout out = Ui.vbox(this, Ui.PAPER);
-        out.setPadding(dp(20), dp(18), dp(20), dp(8));
+    // B8（真机截图反馈）：v4 用「横向 LinearLayout(Ui.hbox 自带 CENTER_VERTICAL)
+    // + 子 View MATCH_PARENT 竖线 + 内层再塞一个 weight spacer」三件套，
+    // 在长屏上测量塌缩：inner 高度按 wrap 算并被垂直居中，只剩分类胶囊飘在屏幕中间，
+    // 句子 / 波形 / 主按钮全部被挤成 0 高度消失。
+    // 改成 FrameLayout 绝对定位竖线 +「头部 weight=1 吃剩余、底部 dock wrap 贴底」，
+    // 不再用中间 spacer，也不再让竖线参与任何 weight 测量。
+    private View buildPractice() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.PAPER);
+
+        // 贯通竖线：绝对靠左，上下留白
+        ruler = new View(this);
+        ruler.setBackgroundColor(Ui.HAZE);
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
+                dp(5), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.LEFT);
+        rp.leftMargin = dp(20); rp.topMargin = dp(74); rp.bottomMargin = dp(10);
+        root.addView(ruler, rp);
+
+        // 内容列：整屏，左侧给竖线让位
+        LinearLayout col = Ui.vbox(this, Ui.PAPER);
+        col.setPadding(dp(46), dp(18), dp(20), dp(8));
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout top = Ui.hbox(this);
         top.addView(Ui.label(this, "今日练习", 18, Ui.QUIET, false),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         streakChip = Ui.pill(this, "连过 0 天", Ui.ACCENT, Ui.HAZE, 16);
         top.addView(streakChip);
-        out.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         noticeText = Ui.label(this, "", 15, Ui.APRICOT, false);
         noticeText.setVisibility(View.GONE);
         noticeText.setPadding(0, dp(8), 0, 0);
-        out.addView(noticeText);
+        col.addView(noticeText);
         applyNotice();
 
-        LinearLayout body = Ui.hbox(this);
-        body.setPadding(0, dp(18), 0, 0);
-        ruler = new View(this);
-        ruler.setBackgroundColor(Ui.HAZE);
-        body.addView(ruler, new LinearLayout.LayoutParams(dp(5), -1));
-
-        LinearLayout inner = Ui.vbox(this, Ui.PAPER);
-        inner.setPadding(dp(22), dp(4), 0, 0);
-        body.addView(inner, new LinearLayout.LayoutParams(0, -1, 1f));
-        out.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        // 句子区：吃掉剩余高度，内容贴顶（不再用中间 spacer）
+        LinearLayout head = Ui.vbox(this, Ui.PAPER);
+        head.setGravity(Gravity.TOP);
+        head.setPadding(0, dp(18), 0, 0);
 
         LinearLayout chipRow = Ui.hbox(this);
         kindChip = Ui.pill(this, "语料", Ui.ACCENT, Ui.HAZE, 15);
@@ -228,7 +242,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         verdictChip = Ui.pill(this, "这句过了", Ui.ACCENT, Ui.HAZE, 15);
         verdictChip.setVisibility(View.GONE);
         chipRow.addView(verdictChip);
-        inner.addView(chipRow, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(chipRow, new LinearLayout.LayoutParams(-1, -2));
 
         sentence = Ui.label(this, "正在装载语料", 30, Ui.INK, true);
         sentence.setTypeface(Ui.serif());
@@ -236,21 +250,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         sentence.setMaxLines(4);              // B3：长句不再被 3 行截断
         sentence.setEllipsize(TextUtils.TruncateAt.END);
         sentence.setPadding(0, dp(16), 0, dp(6));
-        inner.addView(sentence);
+        head.addView(sentence);
 
         whyText = Ui.label(this, "", 16, Ui.QUIET, false);
-        inner.addView(whyText);
+        head.addView(whyText);
         sourceText = Ui.label(this, "", 14, Ui.QUIET, false);
         sourceText.setPadding(0, dp(4), 0, 0);
-        inner.addView(sourceText);
+        head.addView(sourceText);
+        col.addView(head, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        inner.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
-
+        // 底部 dock：wrap，head 吃完剩余后自然贴底
+        LinearLayout dock = Ui.vbox(this, Ui.PAPER);
         wave = new WaveView(this);
-        inner.addView(wave, new LinearLayout.LayoutParams(-1, dp(72)));
+        dock.addView(wave, new LinearLayout.LayoutParams(-1, dp(72)));
         waveHint = Ui.label(this, "点一下开始，说完再点一下结束", 15, Ui.QUIET, false);
         waveHint.setPadding(0, dp(8), 0, dp(12));
-        inner.addView(waveHint);
+        dock.addView(waveHint);
 
         FrameLayout main = new FrameLayout(this);
         recBtn = Ui.rectButton(this, "开 始 读", Ui.INK, Ui.APRICOT, 25);
@@ -270,11 +285,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         inkLine = new View(this);
         inkLine.setBackgroundColor(Ui.ACCENT);
         main.addView(inkLine, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
-        inner.addView(main, new LinearLayout.LayoutParams(-1, dp(92)));
+        dock.addView(main, new LinearLayout.LayoutParams(-1, dp(92)));
 
         practiceStatus = Ui.label(this, "照着上面这句，读出来", 17, Ui.INK, false);
         practiceStatus.setPadding(0, dp(10), 0, dp(6));
-        inner.addView(practiceStatus);
+        dock.addView(practiceStatus);
 
         LinearLayout tools = Ui.hbox(this);
         String[] names = {"示范", "跳过", "收藏", "详情"};
@@ -288,9 +303,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (i == 2) toolFav = t;
             tools.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         }
-        inner.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+        dock.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(dock, new LinearLayout.LayoutParams(-1, -2));
+
         applyFeatures();
-        return out;
+        return root;
     }
 
     // ── 语料页（这页允许滚动）───────────────────────────────────
@@ -708,8 +725,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         nextBtn.setText("下 一 句");
         // 不过就卡住，不给下一句；B2：重读键铺满整行，不再是半屏
         nextBtn.setVisibility(r.pass ? View.VISIBLE : View.GONE);
-        retryBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(88), 1f));
-        if (r.pass) nextBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(88), 1f));
+        // B9：不过时 nextBtn GONE，weight=1 本就铺满；别用 width=-1（会把另一个键挤成 0）
+        retryBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(88), 1f));
+        nextBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(88), 1f));
         recBtn.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
 
         scoreSum += r.score; scoreN++;
