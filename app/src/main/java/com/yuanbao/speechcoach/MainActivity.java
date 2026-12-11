@@ -1,8 +1,7 @@
 package com.yuanbao.speechcoach;
 
 // 开口练习 · 跟读 v4「亮话」
-// 视觉：design/DESIGN_PLAN_v4.md（仍按 anthropics/skills frontend-design 两遍法）。
-//   冷亮晴白底 + 靛字 + 晴蓝辅助线 + 杏色状态；主按钮靛底杏字，不是学习 App 的蓝底白字。
+//   视觉基线见 design/DESIGN_BASE.md（硬规范，不依赖任何前端 Skill）。
 // 交互：点一下开始说，说完再点一下。不按住。
 // 远程控制面：公开仓 app_config.json 管配色/语料/打分模型；私密中转仓 commands/pending.json
 //   下发调试指令、ack/ 回执、snapshots/ 诊断快照。全部预埋在 APK 里，以后只改仓库 JSON。
@@ -93,16 +92,18 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     private FrameLayout content;
     private View practiceView;
+    private View practiceRoot;   // PracticeLayout，供 DUMP_LAYOUT
     private LinearLayout libraryView, meView, rootView, tabBarView;
     private final TextView[] tabs = new TextView[3];
     private final TextView[] settingRows = new TextView[7];
 
     private TextView streakChip, kindChip, verdictChip, sentence, whyText, sourceText;
-    private TextView waveHint, practiceStatus, toolFav, noticeText;
+    private TextView waveHint, practiceStatus, toolFav, noticeText, practiceHint;
     private View ruler, inkLine;
     private WaveView wave;
     private Button recBtn, retryBtn, nextBtn;
     private LinearLayout resultRow;
+    private LinearLayout toolsRow;   // v5：录音中整体禁用
 
     private LinearLayout libChips, libList;
     private TextView libCount;
@@ -113,7 +114,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @Override public void run() {
             if (st != ST_REC) return;
             long s = (System.currentTimeMillis() - recStart) / 1000;
-            waveHint.setText(String.format(Locale.CHINA, "00:%02d  正在听", s % 60));
+            waveHint.setTypeface(Typeface.MONOSPACE);
+            waveHint.setText(String.format(Locale.CHINA, "%02d:%02d  正在听，读完再点一下", s / 60, s % 60));
             ui.postDelayed(this, 500);
         }
     };
@@ -130,7 +132,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         try { Ui.applyRemotePalette(new JSONObject(prefs.getString(KEY_PALETTE_JSON, "{}"))); }
         catch (Exception ignored) { }
         buildUi();
-        log.event("APP_START", "v4");
+        log.event("APP_START", BuildConfig.VERSION_NAME);
         tts = new TextToSpeech(this, this);
         if (getToken().isEmpty()) askToken(); else refreshStatus();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -205,107 +207,125 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (p == PAGE_ME) { renderMe(); refreshStatus(); syncCommands(false); }
     }
 
-    // ── 练习页：台词纸，不滚动 ──────────────────────────────────
-    // B11（第二张真机截图）：v4.1 的「head weight=1 + dock wrap」只救回了底部，
-    // 句子区仍被国产 ROM 的 weight 测量挤掉：只剩分类胶囊飘在屏幕中上部，
-    // sentence / whyText / sourceText 全部不可见。
-    // v4.2 彻底放弃 LinearLayout weight：练习页根 FrameLayout，三块全部 WRAP_CONTENT
-    // 并用 Gravity 绝对定位（顶栏 TOP / 句子区 TOP+margin / dock BOTTOM）。
-    // 零 weight、零 MATCH_PARENT 子 View 参与横向测量 —— 任何 ROM 都不会塌。
+    // ── 练习页 v5：台词纸，四段固定，不滚动 ──────────────────────
+    // 依据独立评审：以 v3「台词纸」为基线（句子当主角 / 批注写「这句好在哪」和出处 /
+    // 进度随状态变色 / 结果原位出现），修掉 v3 的三处毛病（底部空 150dp、批注 2.6:1、
+    // 红绿状态），并落实评审三件事里的两件：
+    //   ① head 由 PracticeLayout 强制 minHeight=32%H，句子焊死顶部，任何状态不消失
+    //   ② 全程只有 recBtn 一个主按钮，文字随五态换词（见 setMain / onRecordTap）
+    // 子 View 顺序必须是 topWrap / head / mid / dock。
     private View buildPractice() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.PAPER);
+        PracticeLayout root = new PracticeLayout(this);
 
-        // 竖线：绝对靠左贯通。只设 leftMargin，不设 top/bottom margin（与 MATCH_PARENT 高冲突会让线消失）
-        ruler = new View(this);
-        ruler.setBackgroundColor(Ui.HAZE);
-        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(5), -1, Gravity.LEFT);
-        rp.leftMargin = dp(20);
-        root.addView(ruler, rp);
-
-        int side = dp(46), right = dp(20);
-
-        // ① 顶栏：TOP
+        // ① 顶栏：纯文字，无胶囊
+        LinearLayout topWrap = Ui.vbox(this, Ui.PAPER);
+        topWrap.setTag("topWrap");
         LinearLayout top = Ui.hbox(this);
-        top.addView(Ui.label(this, "今日练习", 18, Ui.QUIET, false),
+        top.addView(Ui.label(this, "今日练习", 16, Ui.QUIET, false),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        streakChip = Ui.pill(this, "连过 0 天", Ui.ACCENT, Ui.HAZE, 16);
+        streakChip = Ui.label(this, "0 / 60", 16, Ui.QUIET, false);
+        streakChip.setTag("streakChip");
         top.addView(streakChip);
+        topWrap.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
         noticeText = Ui.label(this, "", 15, Ui.APRICOT, false);
+        noticeText.setTag("noticeText");
         noticeText.setVisibility(View.GONE);
         noticeText.setPadding(0, dp(8), 0, 0);
-        LinearLayout topWrap = Ui.vbox(this, Ui.PAPER);
-        topWrap.addView(top, new LinearLayout.LayoutParams(-1, -2));
         topWrap.addView(noticeText, new LinearLayout.LayoutParams(-1, -2));
-        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        tp.leftMargin = side; tp.rightMargin = right; tp.topMargin = dp(18);
-        root.addView(topWrap, tp);
+        root.addView(topWrap);
         applyNotice();
 
-        // ② 句子区：TOP，让开顶栏。内部全 wrap，明确贴顶靠左
+        // ② 句子区：整句宋体大字 + 批注 + 出处。不截断、不省略号、不加空格
         LinearLayout head = Ui.vbox(this, Ui.PAPER);
+        head.setTag("head");
         head.setGravity(Gravity.TOP | Gravity.START);
 
-        LinearLayout chipRow = Ui.hbox(this);
-        kindChip = Ui.pill(this, "语料", Ui.ACCENT, Ui.HAZE, 15);
-        chipRow.addView(kindChip);
-        chipRow.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
-        verdictChip = Ui.pill(this, "这句过了", Ui.ACCENT, Ui.HAZE, 15);
-        verdictChip.setVisibility(View.GONE);
-        chipRow.addView(verdictChip);
-        head.addView(chipRow, new LinearLayout.LayoutParams(-1, -2));
+        kindChip = Ui.label(this, "语料", 14, Ui.QUIET, false);
+        kindChip.setTag("kindChip");
+        head.addView(kindChip, new LinearLayout.LayoutParams(-1, -2));
 
         sentence = Ui.label(this, "正在装载语料", 30, Ui.INK, true);
+        sentence.setTag("sentence");
         sentence.setTypeface(Ui.serif());
-        sentence.setLineSpacing(dp(7), 1f);
-        sentence.setMaxLines(4);              // B3：长句不再被 3 行截断
-        sentence.setEllipsize(TextUtils.TruncateAt.END);
-        sentence.setPadding(0, dp(16), 0, dp(6));
+        sentence.setLineSpacing(0, 1.65f);          // 评审：中文行高 1.6–1.8 倍
+        // 不设 maxLines / ellipsize：要读的那句话必须完整显示
+        sentence.setMinHeight(dp(96));
+        sentence.setPadding(0, dp(14), 0, dp(10));
         head.addView(sentence, new LinearLayout.LayoutParams(-1, -2));
 
         whyText = Ui.label(this, "", 16, Ui.QUIET, false);
+        whyText.setTag("whyText");
+        whyText.setMinHeight(dp(24));
         head.addView(whyText, new LinearLayout.LayoutParams(-1, -2));
         sourceText = Ui.label(this, "", 14, Ui.QUIET, false);
+        sourceText.setTag("sourceText");
+        sourceText.setMinHeight(dp(22));
         sourceText.setPadding(0, dp(4), 0, 0);
         head.addView(sourceText, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        hp.leftMargin = side; hp.rightMargin = right; hp.topMargin = dp(94);
-        root.addView(head, hp);
+        // 常驻一行「练什么」，把 head 填满，避免上半屏出现整片空白
+        practiceHint = Ui.label(this, "这一句练的是  把拒绝说得不硬", 15, Ui.QUIET, false);
+        practiceHint.setTag("practiceHint");
+        practiceHint.setMinHeight(dp(26));
+        head.addView(practiceHint, new LinearLayout.LayoutParams(-1, -2));
 
-        // ③ 底部 dock：BOTTOM，整块 wrap 贴底
-        LinearLayout dock = Ui.vbox(this, Ui.PAPER);
-        wave = new WaveView(this);
-        dock.addView(wave, new LinearLayout.LayoutParams(-1, dp(72)));
+        verdictChip = Ui.pill(this, "这句过了", Ui.ACCENT, Ui.HAZE, 15);
+        verdictChip.setTag("verdictChip");
+        verdictChip.setVisibility(View.GONE);
+        LinearLayout vrow = Ui.hbox(this);
+        vrow.addView(verdictChip);
+        vrow.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(vrow, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(head);
+
+        // ③ 中段：进度条（随录音/结果变色，v3 的语义）+ 秒数 + 声纹
+        LinearLayout mid = Ui.vbox(this, Ui.PAPER);
+        mid.setTag("mid");
+
+        ruler = new View(this);                    // 进度条：4dp 高，颜色随状态变
+        ruler.setTag("progressFill");
+        ruler.setBackgroundColor(Ui.HAZE);
+        mid.addView(ruler, new LinearLayout.LayoutParams(-1, dp(4)));
+        inkLine = new View(this);                  // 细分隔线
+        inkLine.setTag("progressTrack");
+        inkLine.setBackgroundColor(Ui.HAZE);
+        mid.addView(inkLine, new LinearLayout.LayoutParams(-1, dp(1)));
+
         waveHint = Ui.label(this, "点一下开始，说完再点一下结束", 15, Ui.QUIET, false);
-        waveHint.setPadding(0, dp(8), 0, dp(12));
-        dock.addView(waveHint, new LinearLayout.LayoutParams(-1, -2));
+        waveHint.setTag("waveHint");
+        waveHint.setPadding(0, dp(12), 0, dp(6));
+        mid.addView(waveHint, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout main = new FrameLayout(this);
-        recBtn = Ui.rectButton(this, "开 始 读", Ui.INK, Ui.APRICOT, 25);
+        wave = new WaveView(this);
+        wave.setTag("wave");
+        wave.setLive(false);
+        mid.addView(wave, new LinearLayout.LayoutParams(-1, dp(56)));
+        root.addView(mid);
+
+        // ④ 底部 dock：单一主按钮 + 一句状态 + 工具行
+        LinearLayout dock = Ui.vbox(this, Ui.PAPER);
+        dock.setTag("dock");
+
+        recBtn = Ui.rectButton(this, "开始读", Ui.ACCENT, Ui.WHITE, 20);
+        recBtn.setTag("recBtn");
+        recBtn.setMinHeight(dp(56));
         recBtn.setOnClickListener(v -> onRecordTap());
-        main.addView(recBtn, new FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP));
+        dock.addView(recBtn, new LinearLayout.LayoutParams(-1, dp(56)));
 
+        // 旧版 resultRow 不再进界面：保留对象仅为兼容旧字段引用，永远 GONE
         resultRow = Ui.hbox(this);
         resultRow.setVisibility(View.GONE);
-        retryBtn = Ui.rectButton(this, "再读一遍", Ui.HAZE, Ui.INK, 21);
-        nextBtn = Ui.rectButton(this, "下 一 句", Ui.INK, Ui.APRICOT, 21);
-        retryBtn.setOnClickListener(v -> { renderCard(); log.event("RETRY"); });
-        nextBtn.setOnClickListener(v -> nextCard());
-        resultRow.addView(retryBtn, new LinearLayout.LayoutParams(0, dp(88), 1f));
-        resultRow.addView(nextBtn, new LinearLayout.LayoutParams(0, dp(88), 1f));
-        main.addView(resultRow, new FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP));
+        retryBtn = Ui.rectButton(this, "再读一遍", Ui.HAZE, Ui.INK, 18);
+        nextBtn = Ui.rectButton(this, "下一句", Ui.ACCENT, Ui.WHITE, 18);
 
-        inkLine = new View(this);
-        inkLine.setBackgroundColor(Ui.ACCENT);
-        main.addView(inkLine, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
-        dock.addView(main, new LinearLayout.LayoutParams(-1, dp(92)));
-
-        practiceStatus = Ui.label(this, "照着上面这句，读出来", 17, Ui.INK, false);
-        practiceStatus.setPadding(0, dp(10), 0, dp(6));
+        practiceStatus = Ui.label(this, "照着上面这句，读出来", 16, Ui.INK, false);
+        practiceStatus.setTag("practiceStatus");
+        practiceStatus.setPadding(0, dp(12), 0, dp(8));
         dock.addView(practiceStatus, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout tools = Ui.hbox(this);
+        toolsRow = Ui.hbox(this);
+        toolsRow.setTag("toolsRow");
         String[] names = {"示范", "跳过", "收藏", "详情"};
         View.OnClickListener[] acts = {
             v -> speak(), v -> { nextCard(); log.event("SKIP"); },
@@ -313,18 +333,60 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         };
         for (int i = 0; i < 4; i++) {
             TextView t = Ui.tool(this, names[i]);
+            t.setMinHeight(dp(48));               // 评审：触控热区 ≥48dp
             t.setOnClickListener(acts[i]);
             if (i == 2) toolFav = t;
-            tools.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            toolsRow.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         }
-        dock.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+        dock.addView(toolsRow, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(dock);
 
-        FrameLayout.LayoutParams dk = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        dk.leftMargin = side; dk.rightMargin = right; dk.bottomMargin = dp(8);
-        root.addView(dock, dk);
-
+        practiceRoot = root;
         applyFeatures();
         return root;
+    }
+
+    /** DUMP_LAYOUT：把每个关键 View 的真实坐标/尺寸/文字回传，以后不用再靠截图猜。 */
+    private JSONObject dumpLayout() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("app", BuildConfig.VERSION_NAME)
+             .put("device", remote.device())
+             .put("ts", System.currentTimeMillis())
+             .put("screen", getResources().getDisplayMetrics().widthPixels + "x"
+                    + getResources().getDisplayMetrics().heightPixels)
+             .put("cards", cards.size()).put("idx", idx).put("page", page);
+            if (practiceRoot instanceof PracticeLayout)
+                o.put("blocks", ((PracticeLayout) practiceRoot).measuredSummary());
+            View[] vs = {rootView, content, practiceRoot, streakChip, kindChip, sentence,
+                         whyText, sourceText, practiceHint, verdictChip, ruler, inkLine, waveHint,
+                         wave, recBtn, practiceStatus, toolsRow, tabBarView};
+            String[] ns = {"rootView", "content", "practiceRoot", "streakChip", "kindChip",
+                           "sentence", "whyText", "sourceText", "practiceHint", "verdictChip", "progressFill",
+                           "progressTrack", "waveHint", "wave", "recBtn",
+                           "practiceStatus", "toolsRow", "tabBar"};
+            JSONArray rows = new JSONArray();
+            for (int i = 0; i < vs.length; i++) {
+                View v = vs[i];
+                if (v == null) continue;
+                JSONObject j = new JSONObject()
+                    .put("name", ns[i])
+                    .put("l", v.getLeft()).put("t", v.getTop())
+                    .put("r", v.getRight()).put("b", v.getBottom())
+                    .put("w", v.getWidth()).put("h", v.getHeight())
+                    .put("mw", v.getMeasuredWidth()).put("mh", v.getMeasuredHeight())
+                    .put("vis", v.getVisibility());
+                if (v instanceof TextView) {
+                    TextView tv = (TextView) v;
+                    j.put("text", tv.getText().toString());
+                    j.put("color", String.format(Locale.US, "#%08X", tv.getTextColors().getDefaultColor()));
+                    j.put("size", tv.getTextSize());
+                }
+                rows.put(j);
+            }
+            o.put("views", rows);
+        } catch (Exception e) { log.error("dump_layout", e); }
+        return o;
     }
 
     // ── 语料页（这页允许滚动）───────────────────────────────────
@@ -632,7 +694,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     // ── 练习：渲染一句 ──────────────────────────────────────────
     private void renderCard() {
         if (cards.isEmpty()) {
-            // B11 兜底：语料没装好也要说人话，不能整屏空白让人以为坏了
             kindChip.setText("语料");
             sentence.setText("语料还没装好");
             whyText.setText("去「语料」页看看，或者到「我的」点一次同步");
@@ -643,34 +704,61 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         String text = c.optString("text", "");
         kindChip.setText(c.optString("kind", "语料").replace('·', ' '));
         int chars = text.length();
-        int sp = chars <= 20 ? 32 : (chars <= 38 ? 28 : (chars <= 58 ? 25 : 22));  // B3
+        int sp = chars <= 20 ? 30 : (chars <= 38 ? 27 : (chars <= 58 ? 24 : 21));
         if (big) sp += 3;
         sentence.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        sentence.setText("「" + text + "」");
+        sentence.setText("「" + text + "」");     // 完整显示，不截断、不加省略号
         whyText.setText("这句好在哪  " + c.optString("why", ""));
         sourceText.setText("出处  " + c.optString("source", ""));
+        String practice = c.optString("practice", "");
+        if (practice.isEmpty()) {
+            String k = c.optString("kind", "");
+            if (k.contains("幽默") || k.contains("接梗")) practice = "接得住、不冷场";
+            else if (k.contains("守边界") || k.contains("高情商")) practice = "拒绝得体，不硬扛也不甩锅";
+            else if (k.contains("化解")) practice = "把僵住的话接回来";
+            else if (k.contains("职场")) practice = "把话说清楚又不刺人";
+            else if (k.contains("关系")) practice = "把在意说出口";
+            else practice = "把一句话说得顺、说得稳";
+        }
+        practiceHint.setText("这一句练的是  " + practice);
         verdictChip.setVisibility(View.GONE);
         ruler.setBackgroundColor(Ui.HAZE);
         wave.setLive(false);
+        wave.setVisibility(View.GONE);            // 静默态不留空胶囊
+        waveHint.setTypeface(Typeface.DEFAULT);
         waveHint.setText("点一下开始，说完再点一下结束");
         practiceStatus.setText("照着上面这句，读出来");
         resultRow.setVisibility(View.GONE);
-        recBtn.setVisibility(View.VISIBLE);
-        setMain("开 始 读", Ui.INK, Ui.APRICOT, true);
+        setMain("开始读", Ui.ACCENT, Ui.WHITE, true);   // 五态之一：待读
+        setToolsEnabled(true);
         toolFav.setText(fav.contains(c.optString("id")) ? "已收藏" : "收藏");
         st = ST_IDLE;
         updateHead();
     }
 
+    /** 录音中把工具行整体禁用并降到 38%，避免误触打断这一遍。 */
+    private void setToolsEnabled(boolean on) {
+        if (toolsRow == null) return;
+        toolsRow.setAlpha(on ? 1f : 0.38f);
+        for (int i = 0; i < toolsRow.getChildCount(); i++)
+            toolsRow.getChildAt(i).setEnabled(on);
+    }
+
     private void updateHead() {
-        if (streakChip != null) streakChip.setText("连过 " + streak + " 天");
+        if (streakChip != null)
+            streakChip.setText(passed.size() + " / " + cards.size() + "   连过 " + streak + " 天");
         renderMe();
     }
 
     // ── 点击说：点一下开始，说完再点一下 ────────────────────────
     private void onRecordTap() {
-        if (st == ST_REC) { stopAndScore(); return; }
-        if (st == ST_SCORING || st == ST_RESULT) return;
+        if (st == ST_SCORING) return;                       // 判定中不可重复点
+        if (st == ST_REC) { stopAndScore(); return; }       // 读完再点一下 = 收尾
+        if (st == ST_RESULT) {                              // 同一按钮、同一位置换词
+            if (lastResult != null && lastResult.pass) { nextCard(); log.event("CARD_NEXT"); }
+            else { renderCard(); log.event("RETRY"); }
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             practiceStatus.setText("没给麦克风权限，去设置里开一下");
@@ -678,10 +766,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
         if (cards.isEmpty()) { practiceStatus.setText("语料还没装好，等一下"); return; }
         JSONObject c = cards.get(Math.min(idx, cards.size() - 1));
-        int maxSec = Math.min(20, Math.max(4, c.optInt("targetMs") / 1000 + 5));
+        int maxSec = 12;                                    // 评审：12 秒自动收尾
         capture = new AudioCapture();
         capture.setLevelListener((rms, ms) -> ui.post(() -> wave.push(rms)));
-        // B1：录音自己到时/缓冲满时，APP 自动收尾算分，不再卡在录音态
         capture.setAutoStopListener(reason -> ui.post(() -> {
             if (st == ST_REC) {
                 appendLog("录音自动结束（" + reason + "），已自动算分");
@@ -694,11 +781,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
         st = ST_REC; recStart = System.currentTimeMillis(); attemptNo++;
         wave.setLive(true);
-        ruler.setBackgroundColor(Ui.APRICOT);
-        setMain("读 完 了", Ui.APRICOT, Ui.INK, true);
-        waveHint.setText("00:00  正在听");
-        practiceStatus.setText("说完再点一下，不用一直按着");
+        wave.setVisibility(View.VISIBLE);
+        ruler.setBackgroundColor(Ui.APRICOT);               // 进度条转警示色
+        setMain("读完了", Ui.APRICOT, Ui.WHITE, true);       // 按钮说真话：现在点=结束
+        waveHint.setTypeface(Typeface.MONOSPACE);
+        waveHint.setText("00:00  正在听，读完再点一下");
+        practiceStatus.setText("不用一直按着，说完再点一下就行");
         verdictChip.setVisibility(View.GONE);
+        setToolsEnabled(false);
         ui.post(ticker);
         log.event("REC_START", "card=" + c.optString("id") + " attempt=" + attemptNo);
     }
@@ -713,9 +803,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         capture.stop(); capture = null;
         wave.setLive(false);
         ruler.setBackgroundColor(Ui.HAZE);
-        setMain("正在算分", Ui.HAZE, Ui.QUIET, false);
-        waveHint.setText(String.format(Locale.CHINA, "00:%02d  我的这一遍", (elapsed / 1000) % 60));
-        practiceStatus.setText("正在算分，稍等一下");
+        setMain("正在判…", Ui.HAZE, Ui.QUIET, false);       // 五态之一：判定中
+        waveHint.setTypeface(Typeface.MONOSPACE);
+        waveHint.setText(String.format(Locale.CHINA, "%02d:%02d  我这一遍", elapsed / 60000, (elapsed / 1000) % 60));
+        practiceStatus.setText("正在判，稍等一下");
+        setToolsEnabled(true);
         log.event("REC_STOP", "samples=" + samples + " ms=" + elapsed);
         final JSONObject card = cards.get(Math.min(idx, cards.size() - 1));
         final int line = effectiveLine();
@@ -741,29 +833,29 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         verdictChip.setTextColor(r.pass ? Ui.ACCENT : Ui.APRICOT);
         ((GradientDrawable) verdictChip.getBackground()).setColor(Ui.HAZE);
         verdictChip.setVisibility(View.VISIBLE);
-        ruler.setBackgroundColor(r.pass ? Ui.ACCENT : Ui.HAZE);
-        practiceStatus.setText(r.tip);
-        recBtn.setVisibility(View.GONE);
-        resultRow.setVisibility(View.VISIBLE);
-        retryBtn.setText("再读一遍");
-        nextBtn.setText("下 一 句");
-        // 不过就卡住，不给下一句；B2：重读键铺满整行，不再是半屏
-        nextBtn.setVisibility(r.pass ? View.VISIBLE : View.GONE);
-        // B9：不过时 nextBtn GONE，weight=1 本就铺满；别用 width=-1（会把另一个键挤成 0）
-        retryBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(88), 1f));
-        nextBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(88), 1f));
+        ruler.setBackgroundColor(r.pass ? Ui.ACCENT : Ui.APRICOT);
+        // 单一主按钮、同一位置换词：过了给下一句，没过只给再读一遍
+        setMain(r.pass ? "下一句" : "再读一遍",
+                r.pass ? Ui.ACCENT : Ui.APRICOT, Ui.WHITE, true);
+        resultRow.setVisibility(View.GONE);
+        setToolsEnabled(true);
+        // 结果态只给一句中文结论 + 一句「下次只改这一点」；四维数字折进「详情」
+        String tip = r.tip + "  ·  四维分在「详情」里";
+        String id = card.optString("id");
+        int failN = fails.containsKey(id) ? fails.get(id) : 0;
+        if (!r.pass && failN >= 2) tip = r.tip + "  ·  已卡 3 次，可以先点「示范」听一遍";
+        practiceStatus.setText(tip);
         recBtn.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
 
         scoreSum += r.score; scoreN++;
-        String id = card.optString("id");
         if (r.pass) {
             passed.add(id); streak++;
             log.event("PASS", "card=" + id + " streak=" + streak);
             appendLog("这句过了  " + r.score + " 分");
         } else {
             streak = 0;
-            fails.put(id, fails.containsKey(id) ? fails.get(id) + 1 : 1);
-            log.event("FAIL", "card=" + id + " score=" + r.score);
+            fails.put(id, failN + 1);
+            log.event("FAIL", "card=" + id + " score=" + r.score + " failN=" + (failN + 1));
             appendLog("差一点  " + r.score + " 分  " + r.tip);
         }
         save(); updateHead();
@@ -927,10 +1019,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             String detail;
             try { detail = runCommand(token, c, action); }
             catch (Exception e) { detail = "执行出错：" + e.getMessage(); log.error("cmd_" + action, e); }
-            remote.ackAsync(token, id, action, true, detail);
-            remote.markDone(id);
-            executedCount++;
-            appendLog("执行指令 " + action + "（" + id + "）");
+            // 回执的 ok 必须反映真实结果；失败的不 markDone，下次同步再试
+            boolean cmdOk = !Remote.looksFailed(detail);
+            remote.ackAsync(token, id, action, cmdOk, detail);
+            if (cmdOk) {
+                remote.markDone(id);
+                executedCount++;
+                appendLog("执行指令 " + action + "（" + id + "）");
+            } else {
+                appendLog("指令 " + action + " 没成功，下次同步会再试：" + detail);
+            }
         }
         renderMe();
     }
@@ -1034,6 +1132,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 Ui.applyRemotePalette(new JSONObject());
                 recreate();
                 return "已清掉指令配色，下次启动回到公开仓配置";
+            case "DUMP_LAYOUT": {
+                String res = remote.layoutDump(token, dumpLayout());
+                return "布局坐标已写 " + res + " · " 
+                        + (practiceRoot instanceof PracticeLayout
+                           ? ((PracticeLayout) practiceRoot).measuredSummary() : "");
+            }
             case "SET_NOTICE":
                 notice = a.optString("text", "");
                 prefs.edit().putString(KEY_NOTICE, notice).apply();

@@ -18,6 +18,19 @@ https://github.com/zjh1934/speech-coach-app/releases/download/v0.1.0/speech-coac
 
 > 包名 `com.yuanbao.speechcoach`、签名证书、Release tag + 同名 asset 三件固定，`versionCode` 随 run_number 递增 → **更新直接覆盖安装，不用卸载**。CI 构建前后各验一次证书指纹、aapt 验包名。
 
+## v5（独立评审后 · 以 v3 台词纸为基线重做）
+
+用户第四、五次打回后，请了独立研究员逐张看六份图。评审结论：五版里相对最好的是 **v3 台词纸**（按人的阅读顺序排：句子→批注→张嘴→原位出结果），而「自己画稿、自己写检查项、自己判 50/50 达标」的自循环不构成设计评审。v5 按评审最该改的三件事重做：
+
+- **① 句子焊死顶部**：`PracticeLayout` 四段（顶栏 / head / mid / dock）全部手动 `measure` + 绝对坐标 `layout`，head 强制 `minHeight = 32%H`，上限 `55%H`。零 weight、零容器默认测量。句子**不设 maxLines、不加省略号**，按字数降 30→27→24→21sp，行高 1.65 倍。
+- **② 单一主按钮，文字随五态换词**：`开始读 → 读完了 → 正在判… → 下一句 / 再读一遍`，同一位置同一尺寸，按钮不再说谎。录音中给 `mm:ss` 秒数、12 秒自动收尾、工具行整体禁用降到 38%。过/不过卡关不变。
+- **③ 停掉自评闭环**：`render_v5.py` 只出图、只报实测数值，**不做达标判定**。验收交给真机截图 + `DUMP_LAYOUT` 回传坐标 + 真人试用。
+- **配色**：杏金 `#E9A23B` 对暖白仅 1.9:1，**退役**；警示统一 `#C2410C`。次字 `#7C919C`（3.1:1）→ `#56646F`（约 5.4:1）；底改暖白 `#FAFAF7`，动作色 `#1F5E8C`。`defaultPalette` 与 `app_config.json` 同步到 v5，六个 key 名保留以兼容远程配色。
+- **结果表达**：只给一句中文结论 + 一句「下次只改这一点」，四维数字折进「详情」；没过 3 次给「可以先点示范听一遍」的出口。
+- **远程链路实修**：`putFile` 409/422 重取 sha 重试 3 次、快照文件名加毫秒+随机；`ack.ok` 不再硬编码 `true`（`realOk = ok && !looksFailed(detail)`），ACK 写失败留 ERROR 日志，失败指令不 `markDone`、下次同步重试；`APP_START` 带真实版本号。`DUMP_LAYOUT` 真正发版，可回传 18 个关键 View 的坐标/尺寸/文字/颜色。
+
+`versionName 0.5.0.x`。`tools/check_contract.py` 全量换成 v5 断言（含句子不截断、五态换词、409 重试、回执如实、色板）。
+
 ## v4.2（第二张真机截图 · 收尾）
 
 v4.1 只救回了底部：波形、「开 始 读」、状态、工具键都出来了，但**句子区仍是空的**——「高情商 守边界」孤零零飘在屏幕中上部，句子、「这句好在哪」、出处全没画。第二张截图证实是**垂直 `weight` 在国产 ROM 上把 head 里的文本挤成 0 高度**，不是配色问题。
@@ -43,7 +56,7 @@ v4.1 只救回了底部：波形、「开 始 读」、状态、工具键都出�
 
 ## v4 改了什么
 
-- **配色重做**：上一版墨红墨绿太沉闷。按 Anthropic 官方 [frontend-design Skill](design/SKILL.md) 再走一遍两遍法，出 [DESIGN_PLAN_v4.md](design/DESIGN_PLAN_v4.md)——**「亮话 · Clear Reply」**：冷亮晴白底、靛字、晴蓝辅助线、杏色状态；主按钮是**靛底杏字**，不是学习类 App 的蓝底白字。自查推翻了「蓝色主按钮」这个更隐蔽的默认。
+- **配色**：v4 曾用「亮话」六色 token。该方案与所引用的前端 Skill 一并**弃用归档**（`archive/`），不再作为设计依据；当前以 [DESIGN_BASE.md](design/DESIGN_BASE.md) 的硬规范为准。
 - **远程控制面（本轮重点）**：**不重装 APP 也能调**。详见 [REMOTE.md](REMOTE.md)。
   - 公开仓 `app_config.json`：改配色、打分模型、功能开关、临时注入语料、界面提示 → push 一下，APP 下次启动生效。
   - 私密中转仓 `commands/pending.json`：16 条调试指令白名单（PING / SNAPSHOT / SET_PALETTE / SET_SCORE_PARAM / GOTO / INJECT / SELF_TEST / CLEAR_RECORDS …）→ 回执写 `ack/`，诊断快照写 `snapshots/`。指令带唯一 id，本机幂等。

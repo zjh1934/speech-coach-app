@@ -60,38 +60,81 @@ chk("syncCommands" in main and "applyConfig" in main and "buildSnapshot" in main
     "v4 远程控制面未接进主界面")
 chk("setAutoStopListener" in main and "stopAndScore()" in remote+main,
     "B1 自动结束回调缺失")
-# v4.1 真机截图反馈：布局塌缩 + 两处 review 抓到的反模式，全部防回归
-chk("private View buildPractice()" in main, "B8 练习页根布局未改成 FrameLayout")
-chk("new LinearLayout.LayoutParams(dp(5), -1)" not in main, "B8 旧竖线脆写法回归")
-chk("inner.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f))" not in main,
-    "B8 中间 spacer 反模式回归")
-chk("col.addView(head" not in main and "col.addView(dock" not in main,
-    "B8 旧 col weight 结构回归（v4.2 起改用 FrameLayout 绝对定位）")
-chk("LinearLayout.LayoutParams(-1, dp(88), 1f)" not in main, "B9 重读键 width=-1 反模式回归")
-chk("i == p ? Ui.ACCENT : Ui.INK" in main, "B10 底部 tab 对比度修复被改坏")
-
-# v4.2 第二张真机截图：句子区仍不可见 → 练习页彻底零垂直 weight
+# ── v5（独立评审后）：以 v3 台词纸为基线，出厂门禁 ─────────────────
 blk = main[main.index("private View buildPractice()"):
            main.index("// ── 语料页（这页允许滚动）")]
-chk("new LinearLayout.LayoutParams(-1, 0, 1f)" not in blk,
-    "B11 练习页垂直 weight 回归（会再次把句子区挤没）")
-chk("col.addView(head" not in blk and "col.addView(dock" not in blk,
-    "B11 旧 col weight 结构回归")
-chk("Gravity.TOP);" in blk and "Gravity.BOTTOM);" in blk,
-    "B11 顶栏/句子区/ dock 的绝对定位缺失")
-chk("hp.topMargin" in blk and "dk.bottomMargin" in blk,
-    "B11 句子区 TOP margin / dock BOTTOM margin 缺失")
-chk("leftMargin = dp(20)" in blk and "rp.topMargin" not in blk,
-    "B11 竖线 margin 写法回归（top/bottom 与 MATCH_PARENT 高冲突会让线消失）")
-chk("语料还没装好" in main, "B11 空态兜底文案缺失")
-chk("setOnApplyWindowInsetsListener" in main, "B12 系统导航栏 inset 处理缺失")
-chk("getStableInsetBottom" in main, "B12 navigationBar inset 取值缺失")
+chk("new PracticeLayout(this)" in blk, "v5 练习页未接 PracticeLayout 四段布局")
+chk("root.addView(topWrap)" in blk and "root.addView(head)" in blk
+    and "root.addView(mid)" in blk and "root.addView(dock)" in blk,
+    "v5 子 View 顺序必须是 topWrap/head/mid/dock")
+chk("new LinearLayout.LayoutParams(-1, 0, 1f)" not in blk, "v5 练习页垂直 weight 回归")
+chk("col.addView(head" not in blk and "FrameLayout.LayoutParams hp" not in blk,
+    "v5 旧 col / FrameLayout Gravity 结构回归")
+chk("setMaxLines" not in blk and "setEllipsize" not in blk,
+    "v5 句子被 maxLines/省略号截断（评审第一件事：句子必须完整显示）")
+chk("setLineSpacing(0, 1.65f)" in blk, "v5 中文行高 1.6–1.8 倍缺失")
+chk("setMinHeight(dp(96))" in blk, "v5 句子最小高度防御缺失")
+chk("开 始 读" not in main and "下 一 句" not in main,
+    "v5 中文按钮硬加空格回归（反中文排版规范）")
+chk("setMain(\"开始读\"" in main and "setMain(r.pass ? \"下一句\" : \"再读一遍\"" in main
+    and "setMain(\"读完了\"" in main and "setMain(\"正在判…\"" in main,
+    "v5 五态单按钮换词缺失（按钮不许说谎）")
+chk("resultRow.setVisibility(View.GONE)" in main and "recBtn.setVisibility(View.GONE)" not in main,
+    "v5 结果态又切回双按钮/隐藏主按钮")
+chk("setToolsEnabled(false)" in main and "setToolsEnabled(true)" in main,
+    "v5 录音中工具行禁用缺失")
+chk("int maxSec = 12" in main, "v5 12 秒自动收尾缺失")
+chk("已卡 3 次" in main and "四维分在「详情」里" in main,
+    "v5 未过 3 次示范出口 / 四维折详情缺失")
+chk("BuildConfig.VERSION_NAME" in main and 'log.event("APP_START"' in main,
+    "v5 APP_START 未带真实版本")
+chk("DUMP_LAYOUT" in main and "dumpLayout()" in main and "practiceRoot" in main,
+    "v5 布局坐标回传指令缺失")
+chk("DUMP_LAYOUT" in remote and "layoutDump(" in remote, "v5 Remote 侧布局 dump 缺失")
+chk("progressFill" in main and "progressTrack" in main,
+    "v5 进度条（v3 语义）缺失")
+chk("setOnApplyWindowInsetsListener" in main and "getStableInsetBottom" in main,
+    "v5 系统导航栏 inset 处理缺失")
+
+# 远程链路：409 与回执撒谎必须已修
+chk("for (int attempt = 0; attempt < 3; attempt++)" in remote,
+    "v5 putFile 409/422 重试缺失")
+chk("code == 409 || code == 422" in remote, "v5 409 特判缺失")
+chk("looksFailed" in remote and "looksFailed" in main,
+    "v5 回执如实判定缺失")
+chk("realOk = ok && !looksFailed(detail)" in remote, "v5 ACK ok 仍是硬编码")
+chk("if (cmdOk)" in main, "v5 失败指令仍被 markDone（不会重试）")
+chk("ACK 写失败" in remote, "v5 ACK 写失败不留痕")
+chk("stamp()" in remote, "v5 快照文件名同秒撞 sha 的修复缺失")
+
+layout_src = (java_dir/"PracticeLayout.java").read_text(encoding="utf-8")
+chk("protected void onMeasure" in layout_src and "protected void onLayout" in layout_src,
+    "v5 PracticeLayout 未重写测量与布局")
+chk("MeasureSpec.UNSPECIFIED" in layout_src, "v5 子 View 未用 UNSPECIFIED 测自然高度")
+chk("headMinRatio = 0.32f" in layout_src,
+    "v5 句子区未焊死在顶部 32%（评审第一件事）")
+chk("H * 0.55f" in layout_src, "v5 head 上限保护缺失")
+chk("measuredSummary" in layout_src, "v5 布局块尺寸摘要缺失")
+serif_src = (java_dir/"Ui.java").read_text(encoding="utf-8")
+chk("Typeface.create(Typeface.SERIF" in serif_src and "Typeface.DEFAULT_BOLD" in serif_src,
+    "v5 serif 字体回退链缺失")
 wave_src = (java_dir/"WaveView.java").read_text(encoding="utf-8")
-chk("Ui.QUIET);   // 静默态" in wave_src, "波形静默态又变回与底同色")
-chk("setMaxLines(4)" in main, "B3 长句行数修复被改坏")
+chk("Ui.QUIET);   // 静默态" in wave_src, "v5 波形静默态又变回与底同色")
+
+# 色板：杏金退役、次字对比度
+chk("0xFFC2410C" in ui and "0xFF56646F" in ui and "0xFF1F5E8C" in ui,
+    "v5 色板未换（杏金对白仅 1.9:1、次字仅 3.1:1）")
+chk("0xFFE9A23B" not in ui, "v5 杏金 #E9A23B 回归")
+cfgp = ROOT/"app_config.json"
+if cfgp.exists():
+    cfgd = json.loads(cfgp.read_text(encoding="utf-8"))
+    chk(cfgd.get("version",0) >= 5, "公开配置版本未同步到 v5（手机会拉到旧冷白+杏金）")
+    chk(cfgd.get("palette",{}).get("apricot") == "#C2410C", "公开配置仍是旧杏金")
+
 chk("HorizontalScrollView.LayoutParams" in main, "B5 布局参数修复被改坏")
 chk("KEY_PAGE" in main, "B4 页面恢复被改坏")
 chk("applyRemotePalette" in ui and "reapply" in ui, "B6 远程配色覆盖缺失")
+chk("i == p ? Ui.ACCENT : Ui.INK" in main, "B10 底部 tab 对比度修复被改坏")
 
 # 公开配置层
 cfg = ROOT/"app_config.json"
@@ -115,7 +158,9 @@ chk('DIR = "logs"' in logs, "上传目录不是 logs/")
 chk("Base64.NO_WRAP" in logs, "base64 换行会让 API 400")
 chk("pendingCount" in main and "上传运行日志" in main, "手动上传日志入口缺失")
 chk("ScoreEngine.score" in main and "showResult" in main, "本地打分链路缺失")
-chk("nextBtn.setVisibility(r.pass" in main, "过/不过卡关逻辑被改坏")
+chk("r.pass ? \"下一句\" : \"再读一遍\"" in main
+    and "lastResult != null && lastResult.pass" in main,
+    "v5 过/不过卡关逻辑被改坏（过了才给下一句，没过只给再读一遍）")
 
 # 音频不出机：源码里不许有落盘/编码/上传音频的痕迹
 alljava = main + engine + capture + logs + remote + ui
@@ -142,4 +187,4 @@ for f in ROOT.rglob("*"):
 if errs:
     for e in errs: print("FAIL", e)
     sys.exit(1)
-print(f"[CONTRACT] OK · 包名 {PKG} · {len(cs)} 张精品语料卡 · v4 远程控制面 · 音频不出机 · 仅日志与文字回执")
+print(f"[CONTRACT] OK · 包名 {PKG} · {len(cs)} 张精品语料卡 · v5 四段台词纸 · 远程闭环 · 音频不出机 · 仅日志与文字回执")

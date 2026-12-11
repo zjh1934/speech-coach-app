@@ -64,3 +64,18 @@ version     配置版本号，「我的」页可见
 ## 一句话
 
 以后我调配色改 `app_config.json`，换语料改 `drill_cards.json`，改打分改 `score`，要调试就在 `commands/pending.json` 加一行看 `ack/`——你那边什么都不用动。
+
+
+---
+
+## v5 远程链路修复（2026-12-12）
+
+之前 `AUDIT.md` 抓到的实锤 bug，本版已修：
+
+- `putFile` 收到 `409 / 422` 会**重取 sha 重试 3 次**（250ms / 500ms 退避）；快照文件名加毫秒 + 随机后缀，避免同一秒两个 `SNAPSHOT` 撞同一个 sha。
+- `ack.ok` 改为 `realOk = ok && !looksFailed(detail)`，**不再硬编码 true**；`looksFailed` 识别 `HTTP 4xx/5xx`、`失败`、`执行出错`、`还没填令牌`。
+- ACK 文件本身写失败时，回执不再是静默的 `ok=true`，而是记一条 `ERROR` 日志（会随日志批次上传）。
+- 指令执行失败时**不 `markDone`**，下次同步会重试；只有真正成功的才标记已执行。
+- `DUMP_LAYOUT` 已随 v5 发版：`snapshots/layout_*.json` 回传 18 个关键 View 的 `l/t/r/b/w/h/mw/mh/vis/text/color/size` 与四段 `measuredSummary()`。以后界面再出问题，不用靠截图猜。
+
+> 装好 v5 后请在「我的」点一次「同步一次」，中转仓 `snapshots/` 出现 `layout_*.json` 即闭环打通；`ack/` 里 `ok` 字段现在会如实反映每条指令的真实结果。

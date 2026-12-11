@@ -22,12 +22,14 @@ import java.util.Map;
 public final class Ui {
 
     // 六个命名色值
-    public static int PAPER  = 0xFFF5F9FA;  // 晴白
-    public static int INK    = 0xFF20323F;  // 靛
-    public static int ACCENT = 0xFF3B7EA8;  // 晴蓝
-    public static int HAZE   = 0xFFDDE9EE;  // 雾
-    public static int APRICOT= 0xFFE9A23B;  // 杏
-    public static int QUIET  = 0xFF7C919C;  // 静
+    // v5（独立评审后）：旧杏金对暖白仅 1.9:1，退役；
+    // 次字 #7C919C 仅 3.1:1，换 #56646F（约 5.4:1）；冷白改暖白，六个 key 名保留以兼容远程配色。
+    public static int PAPER  = 0xFFFAFAF7;  // 暖白
+    public static int INK    = 0xFF1A2530;  // 近黑主字
+    public static int ACCENT = 0xFF1F5E8C;  // 深青蓝 · 动作色（≥4.5:1）
+    public static int HAZE   = 0xFFDCE3E7;  // 浅灰容器（结构线 ≥3:1）
+    public static int APRICOT= 0xFFC2410C;  // 警示 / 差一点 / 录音中强调
+    public static int QUIET  = 0xFF56646F;  // 次字（约 5.4:1）
     public static final int WHITE = 0xFFFFFFFF;
 
     private static final Map<String, Integer> REMOTE = new LinkedHashMap<>();
@@ -41,9 +43,9 @@ public final class Ui {
             put("accent", 0xFF7FB6D6); put("haze", 0xFF243440);
             put("apricot", 0xFFF0BA63); put("quiet", 0xFF9DB0BA);
         } else {
-            put("paper", 0xFFF5F9FA); put("ink", 0xFF20323F);
-            put("accent", 0xFF3B7EA8); put("haze", 0xFFDDE9EE);
-            put("apricot", 0xFFE9A23B); put("quiet", 0xFF7C919C);
+            put("paper", 0xFFFAFAF7); put("ink", 0xFF1A2530);
+            put("accent", 0xFF1F5E8C); put("haze", 0xFFDCE3E7);
+            put("apricot", 0xFFC2410C); put("quiet", 0xFF56646F);
         }
     }
 
@@ -106,8 +108,17 @@ public final class Ui {
 
     /** 宋体：那句话和批注用。系统无思源宋体时回退 serif，绝不用 Inter/Geist/Roboto。 */
     public static Typeface serif() {
-        Typeface t = Typeface.create("Noto Serif CJK SC", Typeface.BOLD);
-        return t != null ? t : Typeface.create("serif", Typeface.BOLD);
+        // B13 防御：个别 ROM 对不存在的 family 会返回 metrics 异常的 Typeface，
+        // 直接回退到系统衬线族，宁可字体普通也绝不让 TextView 高度塌成 0。
+        try {
+            Typeface t = Typeface.create("Noto Serif CJK SC", Typeface.BOLD);
+            if (t != null) return t;
+        } catch (Throwable ignored) { }
+        try {
+            Typeface f = Typeface.create(Typeface.SERIF, Typeface.BOLD);
+            if (f != null) return f;
+        } catch (Throwable ignored) { }
+        return Typeface.DEFAULT_BOLD;
     }
 
     public static LinearLayout vbox(Context c, int bg) {

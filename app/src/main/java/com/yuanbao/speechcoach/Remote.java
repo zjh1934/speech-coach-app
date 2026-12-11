@@ -37,7 +37,7 @@ public class Remote {
         "PING", "SNAPSHOT", "SET_LINE", "SET_SENSITIVITY", "SET_PALETTE",
         "SET_FEATURE", "SET_SCORE_PARAM", "GOTO", "INJECT", "RELOAD_CARDS",
         "RELOAD_CONFIG", "UPLOAD_LOGS", "SELF_TEST", "CLEAR_RECORDS", "SET_NOTICE",
-        "RESET_PALETTE"
+        "RESET_PALETTE", "DUMP_LAYOUT"
     };
 
     public static boolean allowed(String a) {
@@ -115,15 +115,18 @@ public class Remote {
 
     // ── ACK 回执 / 诊断快照 ─────────────────────────────────────
     public String ack(String token, String id, String action, boolean ok, String detail) {
+        boolean realOk = ok && !looksFailed(detail);
         try {
             JSONObject o = new JSONObject()
-                .put("id", id).put("action", action).put("ok", ok)
+                .put("id", id).put("action", action).put("ok", realOk)
                 .put("detail", brief(detail, token))
                 .put("device", device()).put("ts", System.currentTimeMillis())
                 .put("app", BuildConfig.VERSION_NAME);
-            return putFile(token, "ack/" + safe(id) + "_" + device() + ".json",
+            String r = putFile(token, "ack/" + safe(id) + "_" + device() + ".json",
                     o.toString(), "ack " + id);
-        } catch (Exception e) { return "ACK 失败：" + brief(String.valueOf(e.getMessage()), token); }
+            if (!"OK".equals(r)) return "ACK 写失败：" + r;   // 不再把写失败藏起来
+            return realOk ? "OK" : "OK（已如实标记 ok=false）";
+        } catch (Exception e) { return "ACK 写失败：" + brief(String.valueOf(e.getMessage()), token); }
     }
 
     /** 异步回执：不阻塞 UI 线程。 */
@@ -131,15 +134,37 @@ public class Remote {
                          final boolean ok, final String detail) {
         new Thread(() -> {
             String r = ack(token, id, action, ok, detail);
+            if (r.startsWith("ACK 写失败")) log.error("cmd_ack_write", new Throwable(r));
             log.event("CMD_ACK", "id=" + id + " action=" + action + " " + r);
         }, "cmd-ack").start();
     }
 
+    /** 布局坐标 dump：写 snapshots/layout_*.json，专治「截图看着像空白」但拿不到坐标。 */
+    /** 毫秒 + 随机后缀：同一秒里多个 SNAPSHOT / DUMP_LAYOUT 不再撞同一个 sha。 */
+    private String stamp() {
+        return new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date())
+                + "_" + Integer.toHexString((int) (Math.random() * 0xFFFFF));
+    }
+
+    public String layoutDump(String token, JSONObject data) {
+        if (token.isEmpty()) return "还没填令牌，布局数据传不出去";
+        return putFile(token, "snapshots/layout_" + stamp() + "_" + device() + ".json",
+                data.toString(), "layout dump " + BuildConfig.VERSION_NAME);
+    }
+
     public String snapshot(String token, JSONObject data) {
         if (token.isEmpty()) return "还没填令牌，快照传不出去";
-        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        return putFile(token, "snapshots/" + stamp + "_" + device() + ".json",
+        return putFile(token, "snapshots/snap_" + stamp() + "_" + device() + ".json",
                 data.toString(), "diagnostic snapshot");
+    }
+
+    /** detail 里只要出现失败信号，回执的 ok 就必须为 false，不许硬编码 true。 */
+    public static boolean looksFailed(String detail) {
+        if (detail == null) return false;
+        String d = detail.toLowerCase(Locale.US);
+        return d.contains("http 4") || d.contains("http 5") || d.contains("失败")
+                || d.startsWith("ack 写失败") || d.contains("还没填令牌")
+                || d.contains("执行出错") || d.contains("不在白名单");
     }
 
     // ── GitHub Contents API ─────────────────────────────────────
@@ -160,32 +185,43 @@ public class Remote {
 
     private String putFile(String token, String path, String content, String message) {
         if (token.isEmpty()) return "还没填令牌";
-        try {
-            JSONObject old = getFile(token, path);
-            JSONObject payload = new JSONObject()
-                .put("message", message)
-                .put("content", Base64.encodeToString(
-                        content.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP))
-                .put("branch", BRANCH);
-            if (old != null && old.has("sha")) payload.put("sha", old.getString("sha"));
-            URL u = new URL("https://api.github.com/repos/" + RELAY_OWNER + "/" + RELAY_REPO
-                    + "/contents/" + path);
-            HttpURLConnection c = (HttpURLConnection) u.openConnection();
-            c.setConnectTimeout(30000); c.setReadTimeout(60000);
-            c.setRequestMethod("PUT"); c.setDoOutput(true);
-            headers(c, token);
-            c.setRequestProperty("Content-Type", "application/json");
-            try (OutputStream os = c.getOutputStream()) {
-                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+        // 409/422 = sha 过期或并发创建：每轮重取一次 sha，最多 3 轮。
+        // 日志里那条 "action=SNAPSHOT HTTP 409" 却回执 ok=true，根因就在这里没重试 + 上层硬编码。
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                JSONObject old = getFile(token, path);
+                JSONObject payload = new JSONObject()
+                    .put("message", message)
+                    .put("content", Base64.encodeToString(
+                            content.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP))
+                    .put("branch", BRANCH);
+                if (old != null && old.has("sha")) payload.put("sha", old.getString("sha"));
+                URL u = new URL("https://api.github.com/repos/" + RELAY_OWNER + "/" + RELAY_REPO
+                        + "/contents/" + path);
+                HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                c.setConnectTimeout(30000); c.setReadTimeout(60000);
+                c.setRequestMethod("PUT"); c.setDoOutput(true);
+                headers(c, token);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int code = c.getResponseCode();
+                String err = code >= 400 ? readAll(c.getErrorStream()) : "";
+                c.disconnect();
+                if (code == 200 || code == 201) return "OK";
+                if ((code == 409 || code == 422) && attempt < 2) {
+                    try { Thread.sleep(250L * (attempt + 1)); } catch (InterruptedException ignored) { }
+                    continue;
+                }
+                return "HTTP " + code + " " + brief(err, token);
+            } catch (Exception e) {
+                if (attempt < 2) { try { Thread.sleep(250L * (attempt + 1)); }
+                                   catch (InterruptedException ignored) { } continue; }
+                return "失败：" + brief(String.valueOf(e.getMessage()), token);
             }
-            int code = c.getResponseCode();
-            String err = code >= 400 ? readAll(c.getErrorStream()) : "";
-            c.disconnect();
-            if (code == 200 || code == 201) return "OK";
-            return "HTTP " + code + " " + brief(err, token);
-        } catch (Exception e) {
-            return "失败：" + brief(String.valueOf(e.getMessage()), token);
         }
+        return "失败：重试 3 次仍未写入";
     }
 
     private static void headers(HttpURLConnection c, String token) {

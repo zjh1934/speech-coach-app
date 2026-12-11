@@ -1,3 +1,5 @@
+> **已弃用（2026-12-12）**：所引用的前端 Skill 与这两份计划不再作为设计依据，仅留历史。现行基线见 `DESIGN_BASE.md`。
+
 # 设计计划 · v3（先计划，后写代码）
 
 > 依据：`anthropics/skills` 官方 **frontend-design** Skill（`design/frontend-design-skill/SKILL.md`，Apache-2.0，随附 LICENSE.txt）。
