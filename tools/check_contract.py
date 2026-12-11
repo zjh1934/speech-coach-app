@@ -65,12 +65,29 @@ chk("private View buildPractice()" in main, "B8 练习页根布局未改成 Fram
 chk("new LinearLayout.LayoutParams(dp(5), -1)" not in main, "B8 旧竖线脆写法回归")
 chk("inner.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f))" not in main,
     "B8 中间 spacer 反模式回归")
-chk("col.addView(head, new LinearLayout.LayoutParams(-1, 0, 1f))" in main,
-    "B8 头部吃剩余的稳结构缺失")
-chk("col.addView(dock, new LinearLayout.LayoutParams(-1, -2))" in main,
-    "B8 底部 dock 贴底结构缺失")
+chk("col.addView(head" not in main and "col.addView(dock" not in main,
+    "B8 旧 col weight 结构回归（v4.2 起改用 FrameLayout 绝对定位）")
 chk("LinearLayout.LayoutParams(-1, dp(88), 1f)" not in main, "B9 重读键 width=-1 反模式回归")
 chk("i == p ? Ui.ACCENT : Ui.INK" in main, "B10 底部 tab 对比度修复被改坏")
+
+# v4.2 第二张真机截图：句子区仍不可见 → 练习页彻底零垂直 weight
+blk = main[main.index("private View buildPractice()"):
+           main.index("// ── 语料页（这页允许滚动）")]
+chk("new LinearLayout.LayoutParams(-1, 0, 1f)" not in blk,
+    "B11 练习页垂直 weight 回归（会再次把句子区挤没）")
+chk("col.addView(head" not in blk and "col.addView(dock" not in blk,
+    "B11 旧 col weight 结构回归")
+chk("Gravity.TOP);" in blk and "Gravity.BOTTOM);" in blk,
+    "B11 顶栏/句子区/ dock 的绝对定位缺失")
+chk("hp.topMargin" in blk and "dk.bottomMargin" in blk,
+    "B11 句子区 TOP margin / dock BOTTOM margin 缺失")
+chk("leftMargin = dp(20)" in blk and "rp.topMargin" not in blk,
+    "B11 竖线 margin 写法回归（top/bottom 与 MATCH_PARENT 高冲突会让线消失）")
+chk("语料还没装好" in main, "B11 空态兜底文案缺失")
+chk("setOnApplyWindowInsetsListener" in main, "B12 系统导航栏 inset 处理缺失")
+chk("getStableInsetBottom" in main, "B12 navigationBar inset 取值缺失")
+wave_src = (java_dir/"WaveView.java").read_text(encoding="utf-8")
+chk("Ui.QUIET);   // 静默态" in wave_src, "波形静默态又变回与底同色")
 chk("setMaxLines(4)" in main, "B3 长句行数修复被改坏")
 chk("HorizontalScrollView.LayoutParams" in main, "B5 布局参数修复被改坏")
 chk("KEY_PAGE" in main, "B4 页面恢复被改坏")

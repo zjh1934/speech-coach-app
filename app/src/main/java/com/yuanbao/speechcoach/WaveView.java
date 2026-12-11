@@ -43,7 +43,7 @@ public class WaveView extends View {
             float bh = Math.max(Ui.dp(getContext(), 3), v * (h - Ui.dp(getContext(), 22)));
             float x = x0 + i * (bw + gap);
             float y = (h - bh) / 2;
-            if (!live && v == 0f) p.setColor(Ui.HAZE);
+            if (!live && v == 0f) p.setColor(Ui.QUIET);   // 静默态也要看得见容器轮廓
             else if (v > 0.72f) p.setColor(Ui.APRICOT);
             else p.setColor(Ui.ACCENT);
             c.drawRoundRect(new RectF(x, y, x + bw, y + bh), bw / 2, bw / 2, p);
