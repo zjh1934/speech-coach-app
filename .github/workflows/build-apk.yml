@@ -64,7 +64,7 @@ jobs:
       - name: 构建 Release APK（versionCode 随 run_number 递增）
         run: |
           set -e
-          ./gradlew assembleRelease --no-daemon -PciVersionCode=${{ github.run_number }}
+          bash ./gradlew assembleRelease --no-daemon -PciVersionCode=${{ github.run_number }}
           test -s app/build/outputs/apk/release/app-release.apk
 
       - name: 验签 + 生成固定直链产物
