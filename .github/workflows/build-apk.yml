@@ -55,7 +55,7 @@ jobs:
           set -e
           grep -q "applicationId = \"$PACKAGE_NAME\"" app/build.gradle.kts
           grep -q "namespace = \"$PACKAGE_NAME\"" app/build.gradle.kts
-          grep -q "RELAY_REPO = \"speech-coach-relay\"" app/src/main/java/com/yuanbao/speechcoach/MainActivity.java
+          grep -q "RELAY_REPO = \"speech-coach-relay\"" app/src/main/java/com/yuanbao/speechcoach/DrillLog.java
           keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" -alias "$KEYSTORE_ALIAS" \
             | tr -d ':' | grep -qi "$CERT_SHA256" || { echo "::error::签名证书指纹漂移"; exit 1; }
           python3 tools/check_contract.py
@@ -74,6 +74,7 @@ jobs:
         run: |
           git config user.email "actions@users.noreply.github.com"
           git config user.name "github-actions[bot]"
+          test -f build.log || { echo "no build.log, skip"; exit 0; }
           tail -c 80000 build.log > build-error.log
           git add -f build-error.log
           git commit -m "ci: build failure log run ${{ github.run_number }} [skip ci]"
