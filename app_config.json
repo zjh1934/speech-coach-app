@@ -1,0 +1,32 @@
+{
+  "version": 4,
+  "_about": "公开配置层：改这里 push 一下，APP 下次启动就生效，不用重装。私密调试指令在 speech-coach-relay/commands/pending.json。",
+  "palette": {
+    "paper":   "#F5F9FA",
+    "ink":     "#20323F",
+    "accent":  "#3B7EA8",
+    "haze":    "#DDE9EE",
+    "apricot": "#E9A23B",
+    "quiet":   "#7C919C"
+  },
+  "score": {
+    "voiceOn": 2.2,
+    "minThr": 0.004,
+    "wComplete": 0.30,
+    "wFluent": 0.30,
+    "wClarity": 0.25,
+    "wProsody": 0.15,
+    "gateComplete": 50,
+    "gateClarity": 45,
+    "gateRatio": 0.55
+  },
+  "features": {
+    "tts": true,
+    "skip": true,
+    "fav": true,
+    "detail": true,
+    "autoReloadCards": true
+  },
+  "injectCards": [],
+  "notice": ""
+}

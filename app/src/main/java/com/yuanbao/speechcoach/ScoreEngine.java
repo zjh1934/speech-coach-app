@@ -16,8 +16,44 @@ public class ScoreEngine {
 
     public static final int SR = 16000;
     private static final int FRAME = 320;          // 20ms @16k
-    private static final double VOICE_ON = 2.2;    // 自适应阈值 = 噪声底 ×2.2
-    private static final double MIN_THR = 0.004;
+    // v4：打分参数可被公开仓 app_config.json / 私密指令 SET_SCORE_PARAM 远程覆盖，不用重装 APK。
+    public static class Config {
+        public double voiceOn = 2.2, minThr = 0.004;
+        public double wComplete = 0.30, wFluent = 0.30, wClarity = 0.25, wProsody = 0.15;
+        public int gateComplete = 50, gateClarity = 45;
+        public double gateRatio = 0.55;
+
+        public static Config from(JSONObject o) {
+            Config c = new Config();
+            if (o == null) return c;
+            c.voiceOn = o.optDouble("voiceOn", c.voiceOn);
+            c.minThr = o.optDouble("minThr", c.minThr);
+            c.wComplete = o.optDouble("wComplete", c.wComplete);
+            c.wFluent = o.optDouble("wFluent", c.wFluent);
+            c.wClarity = o.optDouble("wClarity", c.wClarity);
+            c.wProsody = o.optDouble("wProsody", c.wProsody);
+            c.gateComplete = o.optInt("gateComplete", c.gateComplete);
+            c.gateClarity = o.optInt("gateClarity", c.gateClarity);
+            c.gateRatio = o.optDouble("gateRatio", c.gateRatio);
+            // 防呆：权重归一，阈值不越界
+            double sum = c.wComplete + c.wFluent + c.wClarity + c.wProsody;
+            if (sum <= 0 || sum > 2) { c.wComplete=0.30; c.wFluent=0.30; c.wClarity=0.25; c.wProsody=0.15; }
+            c.voiceOn = Math.max(1.1, Math.min(6.0, c.voiceOn));
+            c.minThr = Math.max(0.0005, Math.min(0.05, c.minThr));
+            c.gateRatio = Math.max(0.2, Math.min(0.9, c.gateRatio));
+            return c;
+        }
+        public JSONObject toJson() {
+            try { return new JSONObject()
+                    .put("voiceOn", voiceOn).put("minThr", minThr)
+                    .put("wComplete", wComplete).put("wFluent", wFluent)
+                    .put("wClarity", wClarity).put("wProsody", wProsody)
+                    .put("gateComplete", gateComplete).put("gateClarity", gateClarity)
+                    .put("gateRatio", gateRatio);
+            } catch (Exception e) { return new JSONObject(); }
+        }
+    }
+    public static Config CFG = new Config();
 
     public static class Result {
         public int score;
@@ -49,7 +85,7 @@ public class ScoreEngine {
         }
         java.util.Arrays.sort(sorted);
         double floor = sorted[n / 5];                       // 20 分位当噪声底
-        double thr = Math.max(floor * VOICE_ON, MIN_THR);
+        double thr = Math.max(floor * CFG.voiceOn, CFG.minThr);
 
         // ── 2. VAD（能量阈值 + 2 帧滞回，WebRTC VAD 的简化工程做法）──
         boolean[] voiced = new boolean[n];
@@ -83,7 +119,7 @@ public class ScoreEngine {
         // 完整度：时长比接近 1 最好；太短=吞了，太长=拖了
         double ratio = (double) speechMs / Math.max(targetMs, 500);
         int completeness = (int) clamp(100 - Math.abs(ratio - 1.0) * 105, 0, 100);
-        if (ratio < 0.55) completeness = (int) Math.min(completeness, 35);   // 只读了半句，别放过
+        if (ratio < CFG.gateRatio) completeness = (int) Math.min(completeness, 35);   // 只读了半句，别放过
 
         // 流畅度：有声比 + 卡顿惩罚
         int fluency = (int) clamp(voicedRatio * 100 - silRuns * 9 - Math.max(0, longestSil - 700) / 90.0, 0, 100);
@@ -114,9 +150,9 @@ public class ScoreEngine {
         }
 
         r.completeness = completeness; r.fluency = fluency; r.clarity = clarity; r.prosody = prosody;
-        r.score = (int) Math.round(0.30 * completeness + 0.30 * fluency + 0.25 * clarity + 0.15 * prosody);
+        r.score = (int) Math.round(CFG.wComplete * completeness + CFG.wFluent * fluency + CFG.wClarity * clarity + CFG.wProsody * prosody);
         // 双闸门：光"哼得响"不算过，必须把整句读完、声音清楚
-        r.pass = r.score >= passLine && completeness >= 50 && clarity >= 45 && ratio >= 0.55;
+        r.pass = r.score >= passLine && completeness >= CFG.gateComplete && clarity >= CFG.gateClarity && ratio >= CFG.gateRatio;
 
         int worst = min4(completeness, fluency, clarity, prosody);
         if (!r.pass) {

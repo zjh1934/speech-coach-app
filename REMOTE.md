@@ -1,0 +1,62 @@
+# 远程控制面（v4 起，不重装 APP）
+
+改仓库里的 JSON → push → 手机下次启动 / 读完一句 / 点「同步一次」就生效。
+**包名、证书、`v0.1.0` 同名直链三件固定，覆盖安装一次即可，之后永不重装。**
+
+## 两层
+
+| 层 | 位置 | 谁读 | 管什么 |
+| --- | --- | --- | --- |
+| 公开配置 | 本仓 `app_config.json` | APP 启动，raw，无需令牌 | 配色、打分模型、功能开关、临时注入语料、界面提示 |
+| 私密指令 | `speech-coach-relay/commands/pending.json` | APP 带本机令牌 | 调试指令、ACK 回执、诊断快照 |
+
+APP 在**启动 / 每读完一句 / 上传日志后 / 切到「我的」/ 手动点同步**时拉指令，60 秒节流；指令带唯一 `id`，本机记已执行集合，**幂等**，`CLEAR_RECORDS` 这类不会被重复跑。
+
+## 公开配置字段
+
+```
+palette     六个白名单 key：paper / ink / accent / haze / apricot / quiet，#RRGGBB
+score       voiceOn / minThr / 四维权重 / 三个闸门，越界自动回退安全值
+features    tts / skip / fav / detail / autoReloadCards
+injectCards 临时语料数组，不写本机，重启由本文件重新注入；留空则不注入
+notice      界面顶部一行中文提示，空字符串=不显示
+version     配置版本号，「我的」页可见
+```
+
+> 配色一旦被私密指令 `SET_PALETTE` 覆盖，会打 `manual` 锁，公开配置不再冲掉；用 `RESET_PALETTE` 解锁。
+
+## 私密指令白名单（16 条）
+
+往 `commands/pending.json` 的 `commands` 数组加对象即可，每条必须有唯一 `id` 和 `action`：
+
+| action | args | 效果 |
+| --- | --- | --- |
+| `PING` | — | 回版本/当前页/当前卡/卡组数 |
+| `SNAPSHOT` | — | 上传诊断快照到 `snapshots/` |
+| `SET_LINE` | `{"value":72}` | 改通过分数线（40–95） |
+| `SET_SENSITIVITY` | `{"value":1}` | 0 宽松 / 1 标准 / 2 严格 |
+| `SET_PALETTE` | `{"accent":"#..."}` | 覆盖任意色值并立即重绘，加 manual 锁 |
+| `RESET_PALETTE` | — | 清指令配色，回到公开配置 |
+| `SET_FEATURE` | `{"tts":false}` | 开关键 |
+| `SET_SCORE_PARAM` | `{"voiceOn":2.5,...}` | 改 VAD / 权重 / 闸门 |
+| `GOTO` | `{"cardId":"C-12443f43"}` | 跳到指定卡 |
+| `INJECT` | `{"text":"...","kind":"..."}` | 塞一句临时语料（不进公开仓） |
+| `RELOAD_CARDS` | — | 强制重拉语料 |
+| `RELOAD_CONFIG` | — | 强制重拉公开配置 |
+| `UPLOAD_LOGS` | — | 主动上传运行日志 |
+| `SELF_TEST` | — | 合成 PCM 本机跑一次打分，回传四维与参数 |
+| `CLEAR_RECORDS` | — | 静默清本机记录（幂等） |
+| `SET_NOTICE` | `{"text":"..."}` | 改界面顶部提示 |
+
+不在白名单的 `action` 会被拒绝并写一条 `ok:false` 的回执。
+
+## 回执与快照
+
+- `ack/{id}_{device}.json`：每条指令一个文件，含 `ok / detail / device / app / ts`。
+- `snapshots/{时间}_{device}.json`：版本、设备、深浅/大字号、通过线、灵敏度、卡组数、已过数、连过、均分、待传日志数、最近 20 条日志、当前卡、功能开关、打分参数、当前色值、已执行指令数。
+
+**快照里没有**：令牌、任何音频字节、任何声纹、任何录音文件。令牌只存在手机本机私有存储，公开仓 CI 全仓扫 `ghp_` 明文，出现就构建失败。
+
+## 一句话
+
+以后我调配色改 `app_config.json`，换语料改 `drill_cards.json`，改打分改 `score`，要调试就在 `commands/pending.json` 加一行看 `ack/`——你那边什么都不用动。

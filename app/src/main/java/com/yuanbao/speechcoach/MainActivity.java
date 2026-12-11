@@ -1,17 +1,19 @@
 package com.yuanbao.speechcoach;
 
-// 开口练习 · 跟读 v3「台词纸」
-// 视觉按 design/DESIGN_PLAN_v3.md（anthropics/skills frontend-design 两遍法）：
-// 一张宣纸、一条竖刻度、一句宋体中文好话、结果原位批注；没有卡片、没有环形分数盘、没有渐变。
+// 开口练习 · 跟读 v4「亮话」
+// 视觉：design/DESIGN_PLAN_v4.md（仍按 anthropics/skills frontend-design 两遍法）。
+//   冷亮晴白底 + 靛字 + 晴蓝辅助线 + 杏色状态；主按钮靛底杏字，不是学习 App 的蓝底白字。
 // 交互：点一下开始说，说完再点一下。不按住。
-// 音频只在内存里算分；传到 GitHub 的只有学习记录与运行日志。
+// 远程控制面：公开仓 app_config.json 管配色/语料/打分模型；私密中转仓 commands/pending.json
+//   下发调试指令、ack/ 回执、snapshots/ 诊断快照。全部预埋在 APK 里，以后只改仓库 JSON。
+// 音频只在内存里算分；传出去的只有文字与数字，没有声音、没有声纹、没有令牌。
 
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,7 +21,6 @@ import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -60,7 +61,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final String KEY_DARK = "dark", KEY_BIG = "big";
     private static final String KEY_FAV = "fav_ids", KEY_CUSTOM = "custom_cards";
     private static final String KEY_SCORE_SUM = "score_sum", KEY_SCORE_N = "score_n";
-    private static final String KEY_FAILS = "fail_map";
+    private static final String KEY_FAILS = "fail_map", KEY_PAGE = "page";
+    private static final String KEY_PALETTE_JSON = "palette_json", KEY_PALETTE_SIG = "palette_sig";
+    private static final String KEY_FEATURES = "features_json", KEY_NOTICE = "notice";
     private static final int REQ_MIC = 1;
 
     private static final int ST_IDLE = 0, ST_REC = 1, ST_SCORING = 2, ST_RESULT = 3;
@@ -73,6 +76,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private final Map<String, Integer> fails = new HashMap<>();
     private SharedPreferences prefs;
     private DrillLog log;
+    private Remote remote;
     private AudioCapture capture;
     private TextToSpeech tts;
     private boolean ttsReady;
@@ -81,30 +85,28 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private int sensitivity = 1, scoreSum = 0, scoreN = 0;
     private boolean dark = false, big = false;
     private int page = PAGE_PRACTICE, st = ST_IDLE;
-    private String filterKind = "全部";
+    private String filterKind = "全部", notice = "";
+    private JSONObject features = defaultFeatures();
     private ScoreEngine.Result lastResult;
-    private JSONObject lastCard;
+    private long lastCmdSync = 0;
+    private int configVersion = 0, executedCount = 0;
 
-    // 三页容器
     private FrameLayout content;
-    private LinearLayout practiceView, libraryView, meView;
+    private LinearLayout practiceView, libraryView, meView, rootView, tabBarView;
     private final TextView[] tabs = new TextView[3];
+    private final TextView[] settingRows = new TextView[7];
 
-    // 练习页
     private TextView streakChip, kindChip, verdictChip, sentence, whyText, sourceText;
-    private TextView waveHint, practiceStatus, toolFav;
-    private View ruler;
+    private TextView waveHint, practiceStatus, toolFav, noticeText;
+    private View ruler, inkLine;
     private WaveView wave;
     private Button recBtn, retryBtn, nextBtn;
     private LinearLayout resultRow;
 
-    // 语料页
     private LinearLayout libChips, libList;
     private TextView libCount;
-
-    // 我的页
-    private TextView meStats, meBest, meDays, uploadBtn, meStatus, meLog;
-    private final TextView[] settingRows = new TextView[7];
+    private TextView meStats, meBest, meDays, uploadBtn, meStatus, meLog, meRemote;
+    private TextView syncBtn;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -120,24 +122,35 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         log = new DrillLog(this);
+        remote = new Remote(this, prefs, log);
         restore();
         Ui.setDark(dark);
+        // B6 顺序：先主题，再远程色值覆盖；重建后界面直接是仓库里定的颜色
+        try { Ui.applyRemotePalette(new JSONObject(prefs.getString(KEY_PALETTE_JSON, "{}"))); }
+        catch (Exception ignored) { }
         buildUi();
-        log.event("APP_START", "v3");
+        log.event("APP_START", "v4");
         tts = new TextToSpeech(this, this);
         if (getToken().isEmpty()) askToken(); else refreshStatus();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
         loadCards(true);
         loadCards(false);
-        renderCard();
-        renderLibrary();
-        renderMe();
+        renderCard(); renderLibrary(); renderMe();
+        syncConfig();
+        syncCommands(true);
+    }
+
+    private static JSONObject defaultFeatures() {
+        try { return new JSONObject()
+                .put("tts", true).put("skip", true).put("fav", true)
+                .put("detail", true).put("autoReloadCards", true);
+        } catch (Exception e) { return new JSONObject(); }
     }
 
     // ── 骨架：一屏内容 + 极薄中文 tab ────────────────────────────
     private void buildUi() {
-        LinearLayout root = Ui.vbox(this, Ui.PAPER);
+        rootView = Ui.vbox(this, Ui.PAPER);
         content = new FrameLayout(this);
         practiceView = buildPractice();
         libraryView = buildLibrary();
@@ -145,38 +158,38 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         content.addView(practiceView, new FrameLayout.LayoutParams(-1, -1));
         content.addView(libraryView, new FrameLayout.LayoutParams(-1, -1));
         content.addView(meView, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+        rootView.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        LinearLayout tabBar = Ui.hbox(this);
-        tabBar.setBackgroundColor(Ui.FROST);
-        tabBar.setPadding(dp(12), dp(4), dp(12), dp(4));
+        tabBarView = Ui.hbox(this);
+        tabBarView.setBackgroundColor(Ui.HAZE);
+        tabBarView.setPadding(dp(12), dp(4), dp(12), dp(4));
         String[] names = {"练习", "语料", "我的"};
         for (int i = 0; i < 3; i++) {
             final int p = i;
-            TextView t = Ui.label(this, names[i], 17, Ui.MOSS, false);
+            TextView t = Ui.label(this, names[i], 17, Ui.QUIET, false);
             t.setGravity(Gravity.CENTER);
             t.setMinHeight(dp(48));
             t.setOnClickListener(v -> switchPage(p));
-            tabBar.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            tabBarView.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
             tabs[i] = t;
         }
-        root.addView(tabBar, new LinearLayout.LayoutParams(-1, dp(56)));
-        setContentView(root);
-        switchPage(PAGE_PRACTICE);
+        rootView.addView(tabBarView, new LinearLayout.LayoutParams(-1, dp(56)));
+        setContentView(rootView);
+        switchPage(page);   // B4：重建后回到原来那一页
     }
 
     private void switchPage(int p) {
         page = p;
+        prefs.edit().putInt(KEY_PAGE, p).apply();
         practiceView.setVisibility(p == PAGE_PRACTICE ? View.VISIBLE : View.GONE);
         libraryView.setVisibility(p == PAGE_LIBRARY ? View.VISIBLE : View.GONE);
         meView.setVisibility(p == PAGE_ME ? View.VISIBLE : View.GONE);
         for (int i = 0; i < 3; i++) {
-            tabs[i].setTextColor(i == p ? Ui.PINE : Ui.MOSS);
-            tabs[i].setTypeface(i == p ? android.graphics.Typeface.DEFAULT_BOLD
-                    : android.graphics.Typeface.DEFAULT);
+            tabs[i].setTextColor(i == p ? Ui.ACCENT : Ui.QUIET);
+            tabs[i].setTypeface(i == p ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
         if (p == PAGE_LIBRARY) renderLibrary();
-        if (p == PAGE_ME) { renderMe(); refreshStatus(); }
+        if (p == PAGE_ME) { renderMe(); refreshStatus(); syncCommands(false); }
     }
 
     // ── 练习页：台词纸，不滚动 ──────────────────────────────────
@@ -185,16 +198,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         out.setPadding(dp(20), dp(18), dp(20), dp(8));
 
         LinearLayout top = Ui.hbox(this);
-        top.addView(Ui.label(this, "今日练习", 18, Ui.MOSS, false),
+        top.addView(Ui.label(this, "今日练习", 18, Ui.QUIET, false),
                 new LinearLayout.LayoutParams(0, -2, 1f));
-        streakChip = Ui.pill(this, "连过 0 天", Ui.PINE, Ui.FROST, 16);
+        streakChip = Ui.pill(this, "连过 0 天", Ui.ACCENT, Ui.HAZE, 16);
         top.addView(streakChip);
         out.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
+        noticeText = Ui.label(this, "", 15, Ui.APRICOT, false);
+        noticeText.setVisibility(View.GONE);
+        noticeText.setPadding(0, dp(8), 0, 0);
+        out.addView(noticeText);
+        applyNotice();
 
         LinearLayout body = Ui.hbox(this);
         body.setPadding(0, dp(18), 0, 0);
         ruler = new View(this);
-        ruler.setBackgroundColor(Ui.RULE);
+        ruler.setBackgroundColor(Ui.HAZE);
         body.addView(ruler, new LinearLayout.LayoutParams(dp(5), -1));
 
         LinearLayout inner = Ui.vbox(this, Ui.PAPER);
@@ -203,10 +222,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         out.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout chipRow = Ui.hbox(this);
-        kindChip = Ui.pill(this, "语料", Ui.PINE, Ui.FROST, 15);
+        kindChip = Ui.pill(this, "语料", Ui.ACCENT, Ui.HAZE, 15);
         chipRow.addView(kindChip);
         chipRow.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
-        verdictChip = Ui.pill(this, "这句过了", Ui.PINE, Ui.FROST, 15);
+        verdictChip = Ui.pill(this, "这句过了", Ui.ACCENT, Ui.HAZE, 15);
         verdictChip.setVisibility(View.GONE);
         chipRow.addView(verdictChip);
         inner.addView(chipRow, new LinearLayout.LayoutParams(-1, -2));
@@ -214,14 +233,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         sentence = Ui.label(this, "正在装载语料", 30, Ui.INK, true);
         sentence.setTypeface(Ui.serif());
         sentence.setLineSpacing(dp(7), 1f);
-        sentence.setMaxLines(3);
+        sentence.setMaxLines(4);              // B3：长句不再被 3 行截断
         sentence.setEllipsize(TextUtils.TruncateAt.END);
         sentence.setPadding(0, dp(16), 0, dp(6));
         inner.addView(sentence);
 
-        whyText = Ui.label(this, "", 16, Ui.MOSS, false);
+        whyText = Ui.label(this, "", 16, Ui.QUIET, false);
         inner.addView(whyText);
-        sourceText = Ui.label(this, "", 14, Ui.MOSS, false);
+        sourceText = Ui.label(this, "", 14, Ui.QUIET, false);
         sourceText.setPadding(0, dp(4), 0, 0);
         inner.addView(sourceText);
 
@@ -229,27 +248,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         wave = new WaveView(this);
         inner.addView(wave, new LinearLayout.LayoutParams(-1, dp(72)));
-        waveHint = Ui.label(this, "点一下开始，说完再点一下结束", 15, Ui.MOSS, false);
+        waveHint = Ui.label(this, "点一下开始，说完再点一下结束", 15, Ui.QUIET, false);
         waveHint.setPadding(0, dp(8), 0, dp(12));
         inner.addView(waveHint);
 
         FrameLayout main = new FrameLayout(this);
-        recBtn = Ui.rectButton(this, "开 始 读", Ui.PINE, Ui.WHITE, 25);
+        recBtn = Ui.rectButton(this, "开 始 读", Ui.INK, Ui.APRICOT, 25);
         recBtn.setOnClickListener(v -> onRecordTap());
         main.addView(recBtn, new FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP));
 
         resultRow = Ui.hbox(this);
         resultRow.setVisibility(View.GONE);
-        retryBtn = Ui.rectButton(this, "再读一遍", Ui.PINE, Ui.WHITE, 21);
-        nextBtn = Ui.rectButton(this, "下 一 句", Ui.PINE, Ui.WHITE, 21);
+        retryBtn = Ui.rectButton(this, "再读一遍", Ui.HAZE, Ui.INK, 21);
+        nextBtn = Ui.rectButton(this, "下 一 句", Ui.INK, Ui.APRICOT, 21);
         retryBtn.setOnClickListener(v -> { renderCard(); log.event("RETRY"); });
         nextBtn.setOnClickListener(v -> nextCard());
         resultRow.addView(retryBtn, new LinearLayout.LayoutParams(0, dp(88), 1f));
         resultRow.addView(nextBtn, new LinearLayout.LayoutParams(0, dp(88), 1f));
         main.addView(resultRow, new FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP));
 
-        View inkLine = new View(this);
-        inkLine.setBackgroundColor(Ui.INK);
+        inkLine = new View(this);
+        inkLine.setBackgroundColor(Ui.ACCENT);
         main.addView(inkLine, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
         inner.addView(main, new LinearLayout.LayoutParams(-1, dp(92)));
 
@@ -270,40 +289,41 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             tools.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         inner.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+        applyFeatures();
         return out;
     }
 
-    // ── 语料页：胶囊筛选、列表、贴新句（这页允许滚动）────────────
+    // ── 语料页（这页允许滚动）───────────────────────────────────
     private LinearLayout buildLibrary() {
         ScrollView sv = new ScrollView(this);
         LinearLayout out = Ui.vbox(this, Ui.PAPER);
         out.setPadding(dp(20), dp(22), dp(20), dp(24));
         out.addView(Ui.label(this, "语料库", 24, Ui.INK, true));
-        libCount = Ui.label(this, "", 15, Ui.MOSS, false);
+        libCount = Ui.label(this, "", 15, Ui.QUIET, false);
         libCount.setPadding(0, dp(6), 0, dp(14));
         out.addView(libCount);
 
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         libChips = Ui.hbox(this);
-        hs.addView(libChips, new FrameLayout.LayoutParams(-2, -2));
+        hs.addView(libChips, new HorizontalScrollView.LayoutParams(-2, -2));  // B5
         out.addView(hs, new LinearLayout.LayoutParams(-1, -2));
 
         libList = Ui.vbox(this, Ui.PAPER);
         libList.setPadding(0, dp(14), 0, dp(18));
         out.addView(libList);
 
-        Button add = Ui.rectButton(this, "贴一句我自己收的好话", Ui.PINE, Ui.WHITE, 17);
+        Button add = Ui.rectButton(this, "贴一句我自己收的好话", Ui.INK, Ui.APRICOT, 17);
         add.setOnClickListener(v -> askAddCard());
         out.addView(add, new LinearLayout.LayoutParams(-1, dp(56)));
-        out.addView(Ui.label(this, "句子只存本机，重启还在；音频仍然不出手机", 14, Ui.MOSS, false));
+        out.addView(Ui.label(this, "句子只存本机，重启还在；音频仍然不出手机", 14, Ui.QUIET, false));
         sv.addView(out);
         LinearLayout wrap = Ui.vbox(this, Ui.PAPER);
         wrap.addView(sv, new LinearLayout.LayoutParams(-1, -1));
         return wrap;
     }
 
-    // ── 我的页：进度、日志、设置 ────────────────────────────────
+    // ── 我的页：进度、日志、设置、远程状态 ──────────────────────
     private LinearLayout buildMe() {
         ScrollView sv = new ScrollView(this);
         LinearLayout out = Ui.vbox(this, Ui.PAPER);
@@ -313,19 +333,29 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         meStats = Ui.label(this, "", 19, Ui.INK, true);
         meStats.setPadding(0, dp(18), 0, dp(10));
         out.addView(meStats);
-
-        meDays = Ui.label(this, "", 15, Ui.MOSS, false);
+        meDays = Ui.label(this, "", 15, Ui.QUIET, false);
         out.addView(meDays);
-        meBest = Ui.label(this, "", 15, Ui.MOSS, false);
+        meBest = Ui.label(this, "", 15, Ui.QUIET, false);
         meBest.setPadding(0, dp(8), 0, dp(18));
         out.addView(meBest);
 
-        uploadBtn = Ui.rectButton(this, "上传运行日志", Ui.PINE, Ui.WHITE, 17);
+        uploadBtn = Ui.rectButton(this, "上传运行日志", Ui.INK, Ui.APRICOT, 17);
         uploadBtn.setOnClickListener(v -> doUpload());
         out.addView(uploadBtn, new LinearLayout.LayoutParams(-1, dp(56)));
-        meStatus = Ui.label(this, "只传文字和数字，没有声音", 14, Ui.MOSS, false);
-        meStatus.setPadding(0, dp(8), 0, dp(20));
+        meStatus = Ui.label(this, "只传文字和数字，没有声音", 14, Ui.QUIET, false);
+        meStatus.setPadding(0, dp(8), 0, dp(12));
         out.addView(meStatus);
+
+        syncBtn = Ui.rectButton(this, "同步一次（拉配置和调试指令）", Ui.HAZE, Ui.INK, 16);
+        syncBtn.setOnClickListener(v -> {
+            syncConfig(); syncCommands(true);
+            toast("已同步，回执写进中转仓");
+        });
+        out.addView(syncBtn, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        meRemote = Ui.label(this, "", 13, Ui.QUIET, false);
+        meRemote.setPadding(0, dp(10), 0, dp(20));
+        out.addView(meRemote);
 
         String[] names = {"GitHub 令牌", "通过分数线", "打分灵敏度", "深色",
                           "大字号", "清除本机记录", "关于这个软件"};
@@ -341,11 +371,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             settingRows[i] = row;
             out.addView(row);
             View line = new View(this);
-            line.setBackgroundColor(Ui.RULE);
+            line.setBackgroundColor(Ui.HAZE);
             out.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
         }
 
-        meLog = Ui.label(this, "", 13, Ui.MOSS, false);
+        meLog = Ui.label(this, "", 13, Ui.QUIET, false);
         meLog.setPadding(0, dp(20), 0, 0);
         out.addView(meLog);
         sv.addView(out);
@@ -373,6 +403,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             } catch (Exception e) { log.error("assets_cards", e); }
             return;
         }
+        if (!features.optBoolean("autoReloadCards", true)) return;
         new Thread(() -> {
             String body = null;
             try {
@@ -406,14 +437,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (tmp.isEmpty()) throw new Exception("empty cards");
         cards.clear(); cards.addAll(tmp);
         mergeCustom();
+        applyInjectedCards();
         if (idx >= cards.size()) idx = 0;
         updateHead();
     }
 
     private void mergeCustom() {
-        String s = prefs.getString(KEY_CUSTOM, "[]");
         try {
-            JSONArray a = new JSONArray(s);
+            JSONArray a = new JSONArray(prefs.getString(KEY_CUSTOM, "[]"));
             Set<String> ids = new LinkedHashSet<>();
             for (JSONObject c : cards) ids.add(c.optString("id"));
             for (int i = 0; i < a.length(); i++) {
@@ -421,6 +452,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 if (!ids.contains(c.optString("id"))) { cards.add(c); ids.add(c.optString("id")); }
             }
         } catch (Exception e) { log.error("custom_merge", e); }
+    }
+
+    /** 公开配置 / INJECT 指令塞进来的临时卡：不写本机，重启后由仓库重新注入。 */
+    private void applyInjectedCards() {
+        try {
+            JSONArray a = new JSONArray(prefs.getString("remote_inject_cards", "[]"));
+            Set<String> ids = new LinkedHashSet<>();
+            for (JSONObject c : cards) ids.add(c.optString("id"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject c = a.getJSONObject(i);
+                if (!c.has("id")) c.put("id", "R-" + String.format(Locale.US, "%08x",
+                        c.optString("text").hashCode()));
+                if (!c.has("targetMs")) c.put("targetMs",
+                        Math.max(1600, c.optString("text").length() * 140));
+                if (!c.has("chars")) c.put("chars", c.optString("text").length());
+                if (!c.has("kind")) c.put("kind", "远程注入");
+                if (!c.has("why")) c.put("why", "从仓库临时塞进来的句子");
+                if (!c.has("source")) c.put("source", "公开配置 / 调试指令");
+                if (!ids.contains(c.optString("id"))) { cards.add(c); ids.add(c.optString("id")); }
+            }
+        } catch (Exception e) { log.error("inject_merge", e); }
     }
 
     private void askAddCard() {
@@ -475,8 +527,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         kinds.add("全部");
         for (JSONObject c : cards) kinds.add(c.optString("kind", "语料").replace('·', ' '));
         for (String k : kinds) {
-            TextView chip = Ui.pill(this, k, k.equals(filterKind) ? Ui.WHITE : Ui.PINE,
-                    k.equals(filterKind) ? Ui.PINE : Ui.FROST, 15);
+            boolean on = k.equals(filterKind);
+            TextView chip = Ui.pill(this, k, on ? Ui.WHITE : Ui.ACCENT,
+                    on ? Ui.ACCENT : Ui.HAZE, 15);
             chip.setPadding(dp(16), dp(9), dp(16), dp(9));
             final String fk = k;
             chip.setOnClickListener(v -> { filterKind = fk; renderLibrary(); });
@@ -491,25 +544,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             String k = c.optString("kind", "语料").replace('·', ' ');
             if (!filterKind.equals("全部") && !filterKind.equals(k)) continue;
             final int pos = i;
-            LinearLayout row = Ui.vbox(this, Ui.FROST);
+            LinearLayout row = Ui.vbox(this, Ui.HAZE);
             row.setPadding(dp(16), dp(14), dp(16), dp(14));
             TextView s = Ui.label(this, "「" + c.optString("text") + "」", 18, Ui.INK, true);
             s.setTypeface(Ui.serif());
             row.addView(s);
             String mark = fav.contains(c.optString("id")) ? "已收藏    " : "";
-            row.addView(Ui.label(this, mark + k + "    " + c.optString("source", ""), 13, Ui.MOSS, false));
-            row.setOnClickListener(v -> {
-                idx = pos; save(); switchPage(PAGE_PRACTICE); renderCard();
-            });
+            row.addView(Ui.label(this, mark + k + "    " + c.optString("source", ""), 13, Ui.QUIET, false));
+            row.setOnClickListener(v -> { idx = pos; save(); switchPage(PAGE_PRACTICE); renderCard(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(0, 0, 0, dp(10));
             libList.addView(row, lp);
             shown++;
         }
         libCount.setText("共 " + cards.size() + " 句，当前显示 " + shown + " 句");
-        if (shown == 0) {
-            libList.addView(Ui.label(this, "这一类还没有句子，点下面贴一句进来", 15, Ui.MOSS, false));
-        }
+        if (shown == 0)
+            libList.addView(Ui.label(this, "这一类还没有句子，点下面贴一句进来", 15, Ui.QUIET, false));
     }
 
     // ── 我的页数据 ──────────────────────────────────────────────
@@ -536,6 +586,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             for (JSONObject c : cards) if (c.optString("id").equals(worstId)) txt = c.optString("text");
             meBest.setText("最常卡住  「" + txt + "」  没过 " + worstN + " 次");
         }
+        if (meRemote != null) {
+            Map<String, String> pal = Ui.currentPalette();
+            meRemote.setText("远程  配置 v" + configVersion + "   已执行指令 " + executedCount
+                    + " 条\n配色  " + pal.get("accent") + " / " + pal.get("apricot")
+                    + "   通过线 " + effectiveLine() + " 分\n设备  " + remote.device()
+                    + "   令牌 " + (getToken().isEmpty() ? "未填" : "已存本机"));
+        }
     }
 
     // ── 练习：渲染一句 ──────────────────────────────────────────
@@ -545,20 +602,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         String text = c.optString("text", "");
         kindChip.setText(c.optString("kind", "语料").replace('·', ' '));
         int chars = text.length();
-        int sp = chars <= 20 ? 32 : (chars <= 38 ? 28 : 25);
+        int sp = chars <= 20 ? 32 : (chars <= 38 ? 28 : (chars <= 58 ? 25 : 22));  // B3
         if (big) sp += 3;
         sentence.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         sentence.setText("「" + text + "」");
         whyText.setText("这句好在哪  " + c.optString("why", ""));
         sourceText.setText("出处  " + c.optString("source", ""));
         verdictChip.setVisibility(View.GONE);
-        ruler.setBackgroundColor(Ui.RULE);
+        ruler.setBackgroundColor(Ui.HAZE);
         wave.setLive(false);
         waveHint.setText("点一下开始，说完再点一下结束");
         practiceStatus.setText("照着上面这句，读出来");
         resultRow.setVisibility(View.GONE);
         recBtn.setVisibility(View.VISIBLE);
-        setMain("开 始 读", Ui.PINE, true);
+        setMain("开 始 读", Ui.INK, Ui.APRICOT, true);
         toolFav.setText(fav.contains(c.optString("id")) ? "已收藏" : "收藏");
         st = ST_IDLE;
         updateHead();
@@ -583,14 +640,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         int maxSec = Math.min(20, Math.max(4, c.optInt("targetMs") / 1000 + 5));
         capture = new AudioCapture();
         capture.setLevelListener((rms, ms) -> ui.post(() -> wave.push(rms)));
+        // B1：录音自己到时/缓冲满时，APP 自动收尾算分，不再卡在录音态
+        capture.setAutoStopListener(reason -> ui.post(() -> {
+            if (st == ST_REC) {
+                appendLog("录音自动结束（" + reason + "），已自动算分");
+                stopAndScore();
+            }
+        }));
         if (!capture.start(maxSec)) {
             practiceStatus.setText("麦克风没起来，再点一次试试");
             log.event("ERROR", "AudioRecord init"); return;
         }
         st = ST_REC; recStart = System.currentTimeMillis(); attemptNo++;
         wave.setLive(true);
-        ruler.setBackgroundColor(Ui.VERM);
-        setMain("读 完 了", Ui.VERM, true);
+        ruler.setBackgroundColor(Ui.APRICOT);
+        setMain("读 完 了", Ui.APRICOT, Ui.INK, true);
         waveHint.setText("00:00  正在听");
         practiceStatus.setText("说完再点一下，不用一直按着");
         verdictChip.setVisibility(View.GONE);
@@ -599,6 +663,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
 
     private void stopAndScore() {
+        if (capture == null) return;
         st = ST_SCORING;
         ui.removeCallbacks(ticker);
         final short[] pcm = capture.pcm();
@@ -606,8 +671,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         final int elapsed = capture.elapsedMs();
         capture.stop(); capture = null;
         wave.setLive(false);
-        ruler.setBackgroundColor(Ui.RULE);
-        setMain("正在算分", Ui.MOSS, false);
+        ruler.setBackgroundColor(Ui.HAZE);
+        setMain("正在算分", Ui.HAZE, Ui.QUIET, false);
         waveHint.setText(String.format(Locale.CHINA, "00:%02d  我的这一遍", (elapsed / 1000) % 60));
         practiceStatus.setText("正在算分，稍等一下");
         log.event("REC_STOP", "samples=" + samples + " ms=" + elapsed);
@@ -629,21 +694,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
 
     private void showResult(JSONObject card, ScoreEngine.Result r) {
-        lastResult = r; lastCard = card;
+        lastResult = r;
         st = ST_RESULT;
-        String verdict = r.pass ? "这句过了  " + r.score : "差一点  " + r.score;
-        verdictChip.setText(verdict);
+        verdictChip.setText(r.pass ? "这句过了  " + r.score : "差一点  " + r.score);
+        verdictChip.setTextColor(r.pass ? Ui.ACCENT : Ui.APRICOT);
+        ((GradientDrawable) verdictChip.getBackground()).setColor(Ui.HAZE);
         verdictChip.setVisibility(View.VISIBLE);
-        ((GradientDrawable) verdictChip.getBackground()).setColor(Ui.FROST);
-        verdictChip.setTextColor(r.pass ? Ui.PINE : Ui.VERM);
-        ruler.setBackgroundColor(r.pass ? Ui.PINE : Ui.RULE);
+        ruler.setBackgroundColor(r.pass ? Ui.ACCENT : Ui.HAZE);
         practiceStatus.setText(r.tip);
         recBtn.setVisibility(View.GONE);
         resultRow.setVisibility(View.VISIBLE);
         retryBtn.setText("再读一遍");
         nextBtn.setText("下 一 句");
-        // 不过就卡住，不给下一句
+        // 不过就卡住，不给下一句；B2：重读键铺满整行，不再是半屏
         nextBtn.setVisibility(r.pass ? View.VISIBLE : View.GONE);
+        retryBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(88), 1f));
+        if (r.pass) nextBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(88), 1f));
         recBtn.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
 
         scoreSum += r.score; scoreN++;
@@ -659,6 +725,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             appendLog("差一点  " + r.score + " 分  " + r.tip);
         }
         save(); updateHead();
+        syncCommands(false);   // 读完一句也顺手看看有没有新指令
     }
 
     private void nextCard() {
@@ -681,14 +748,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         ScoreEngine.Result r = lastResult;
         String s = "完整度 " + r.completeness + "   流畅度 " + r.fluency
                 + "\n清晰度 " + r.clarity + "   韵律 " + r.prosody
-                + "\n\n通过线 " + effectiveLine() + " 分\n"
-                + "判定 " + (r.pass ? "过了" : "没过") + "\n\n"
-                + r.raw.toString().replace(",", "\n").replace("{", "").replace("}", "");
+                + "\n\n通过线 " + effectiveLine() + " 分\n判定 " + (r.pass ? "过了" : "没过")
+                + "\n\n打分参数  " + ScoreEngine.CFG.toJson().toString().replace(",", "\n")
+                + "\n\n原始指标  " + r.raw.toString().replace(",", "\n");
         new AlertDialog.Builder(this).setTitle("这一遍的详情")
             .setMessage(s).setPositiveButton("知道了", null).show();
     }
 
     private void speak() {
+        if (!features.optBoolean("tts", true)) { toast("示范音已被远程关掉"); return; }
         if (!ttsReady) { toast("示范音还在准备，等一下再点"); return; }
         if (cards.isEmpty()) return;
         String text = cards.get(Math.min(idx, cards.size() - 1)).optString("text");
@@ -707,7 +775,278 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
     }
 
-    // ── 日志上传（手动；只有文字和数字）─────────────────────────
+    // ── 远程公开配置 ────────────────────────────────────────────
+    private void syncConfig() {
+        new Thread(() -> {
+            JSONObject cfg = remote.fetchConfigSync();
+            if (cfg == null) { ui.post(() -> appendLog("远程配置没拉到，用本机默认")); return; }
+            ui.post(() -> applyConfig(cfg));
+        }).start();
+    }
+
+    private void applyConfig(JSONObject cfg) {
+        try {
+            configVersion = cfg.optInt("version", 0);
+            // 1) 配色（B6：setDark 已在 onCreate 做过，这里覆盖；sig 变了才重建一次）
+            JSONObject pal = cfg.optJSONObject("palette");
+            String sig = pal == null ? "" : pal.toString();
+            String savedSig = prefs.getString(KEY_PALETTE_SIG, "");
+            // manual = 调试指令 SET_PALETTE 定的色，公开配置不许冲掉
+            boolean locked = "manual".equals(savedSig);
+            if (!locked && pal != null && !sig.equals(savedSig)) {
+                prefs.edit().putString(KEY_PALETTE_JSON, pal.toString())
+                        .putString(KEY_PALETTE_SIG, sig).apply();
+                Ui.applyRemotePalette(pal);
+                recreate();       // 重建一次，界面直接用仓库里的新色
+                return;
+            }
+            // 2) 打分模型
+            ScoreEngine.CFG = ScoreEngine.Config.from(cfg.optJSONObject("score"));
+            // 3) 功能开关
+            JSONObject f = cfg.optJSONObject("features");
+            if (f != null) {
+                features = defaultFeatures();
+                for (java.util.Iterator<String> it = f.keys(); it.hasNext(); ) {
+                    String k = it.next(); features.put(k, f.opt(k));
+                }
+                prefs.edit().putString(KEY_FEATURES, features.toString()).apply();
+                applyFeatures();
+            }
+            // 4) 临时注入语料
+            JSONArray inj = cfg.optJSONArray("injectCards");
+            prefs.edit().putString("remote_inject_cards",
+                    inj == null ? "[]" : inj.toString()).apply();
+            if (inj != null && inj.length() > 0) {
+                List<JSONObject> base = new ArrayList<>();
+                try (InputStream in = getAssets().open("drill_cards.json")) {
+                    JSONArray arr = new JSONObject(readAll(in)).getJSONArray("cards");
+                    for (int i = 0; i < arr.length(); i++) base.add(arr.getJSONObject(i));
+                } catch (Exception ignored) { }
+                cards.clear(); cards.addAll(base); mergeCustom(); applyInjectedCards();
+            }
+            // 5) 界面提示
+            notice = cfg.optString("notice", "");
+            prefs.edit().putString(KEY_NOTICE, notice).apply();
+            applyNotice();
+            renderCard(); renderLibrary(); renderMe();
+            appendLog("远程配置 v" + configVersion + " 已应用（配色 / 打分 / 语料）");
+        } catch (Exception e) { log.error("config_apply", e); }
+    }
+
+    private void applyNotice() {
+        if (noticeText == null) return;
+        if (notice.isEmpty()) noticeText.setVisibility(View.GONE);
+        else { noticeText.setText(notice); noticeText.setVisibility(View.VISIBLE); }
+    }
+
+    private void applyFeatures() {
+        // 工具键按远程开关显示/隐藏（不重建界面）
+        if (toolFav == null) return;
+        View parent = (View) toolFav.getParent();
+        if (parent instanceof LinearLayout) {
+            LinearLayout tools = (LinearLayout) parent;
+            if (tools.getChildCount() == 4) {
+                tools.getChildAt(0).setVisibility(features.optBoolean("tts", true) ? View.VISIBLE : View.GONE);
+                tools.getChildAt(1).setVisibility(features.optBoolean("skip", true) ? View.VISIBLE : View.GONE);
+                tools.getChildAt(2).setVisibility(features.optBoolean("fav", true) ? View.VISIBLE : View.GONE);
+                tools.getChildAt(3).setVisibility(features.optBoolean("detail", true) ? View.VISIBLE : View.GONE);
+            }
+        }
+    }
+
+    // ── 远程调试指令 ────────────────────────────────────────────
+    private void syncCommands(boolean force) {
+        if (!force && System.currentTimeMillis() - lastCmdSync < 60000) return;
+        lastCmdSync = System.currentTimeMillis();
+        final String token = getToken();
+        if (token.isEmpty()) return;
+        new Thread(() -> {
+            JSONArray cmds = remote.fetchCommandsSync(token);
+            if (cmds.length() == 0) return;
+            ui.post(() -> executeCommands(token, cmds));
+        }).start();
+    }
+
+    private void executeCommands(String token, JSONArray cmds) {
+        Set<String> done = remote.doneIds();
+        executedCount = done.size();
+        for (int i = 0; i < cmds.length(); i++) {
+            JSONObject c = cmds.optJSONObject(i);
+            if (c == null) continue;
+            final String id = c.optString("id", "");
+            final String action = c.optString("action", "");
+            if (id.isEmpty()) continue;
+            if (done.contains(id)) continue;
+            if (!Remote.allowed(action)) {
+                remote.ackAsync(token, id, action, false, "不在白名单里，已拒绝");
+                remote.markDone(id);
+                continue;
+            }
+            String detail;
+            try { detail = runCommand(token, c, action); }
+            catch (Exception e) { detail = "执行出错：" + e.getMessage(); log.error("cmd_" + action, e); }
+            remote.ackAsync(token, id, action, true, detail);
+            remote.markDone(id);
+            executedCount++;
+            appendLog("执行指令 " + action + "（" + id + "）");
+        }
+        renderMe();
+    }
+
+    private String runCommand(String token, JSONObject c, String action) throws Exception {
+        JSONObject a = c.optJSONObject("args") == null ? new JSONObject() : c.getJSONObject("args");
+        switch (action) {
+            case "PING":
+                return "版本 " + BuildConfig.VERSION_NAME + " · 页 " + page
+                        + " · 当前卡 " + (cards.isEmpty() ? "无" : cards.get(Math.min(idx, cards.size()-1)).optString("id"))
+                        + " · 卡组 " + cards.size() + " 句";
+            case "SNAPSHOT": {
+                String res = remote.snapshot(token, buildSnapshot());
+                return "快照已写 " + res;
+            }
+            case "SET_LINE": {
+                int v = a.optInt("value", passLine);
+                if (v < 40 || v > 95) return "拒绝：分数线要在 40 到 95 之间";
+                passLine = v; save(); renderMe();
+                return "通过线改为 " + v + " 分（当前生效 " + effectiveLine() + "）";
+            }
+            case "SET_SENSITIVITY": {
+                int v = a.optInt("value", sensitivity);
+                if (v < 0 || v > 2) return "拒绝：灵敏度只能是 0/1/2";
+                sensitivity = v; save(); renderMe();
+                return "灵敏度改为 " + new String[]{"宽松", "标准", "严格"}[v];
+            }
+            case "SET_PALETTE": {
+                JSONObject old = new JSONObject(prefs.getString(KEY_PALETTE_JSON, "{}"));
+                for (java.util.Iterator<String> it = a.keys(); it.hasNext(); ) {
+                    String k = it.next(); old.put(k, a.opt(k));
+                }
+                prefs.edit().putString(KEY_PALETTE_JSON, old.toString())
+                        .putString(KEY_PALETTE_SIG, "manual").apply();
+                Ui.applyRemotePalette(old);
+                recreate();
+                return "配色已覆盖 " + a.length() + " 个色值，界面已重绘";
+            }
+            case "SET_FEATURE": {
+                for (java.util.Iterator<String> it = a.keys(); it.hasNext(); ) {
+                    String k = it.next(); features.put(k, a.opt(k));
+                }
+                prefs.edit().putString(KEY_FEATURES, features.toString()).apply();
+                applyFeatures(); renderMe();
+                return "功能开关已更新：" + features;
+            }
+            case "SET_SCORE_PARAM": {
+                ScoreEngine.CFG = ScoreEngine.Config.from(a);
+                return "打分参数已改：" + ScoreEngine.CFG.toJson();
+            }
+            case "GOTO": {
+                String target = a.optString("cardId", "");
+                for (int i = 0; i < cards.size(); i++)
+                    if (cards.get(i).optString("id").equals(target)) {
+                        idx = i; attemptNo = 0; save(); renderCard();
+                        switchPage(PAGE_PRACTICE);
+                        return "已跳到 " + target + "（第 " + (i+1) + " 句）";
+                    }
+                return "没找到卡号 " + target;
+            }
+            case "INJECT": {
+                String text = a.optString("text", "");
+                if (text.length() < 4) return "拒绝：句子太短";
+                JSONObject card = new JSONObject()
+                    .put("id", "R-" + String.format(Locale.US, "%08x", text.hashCode()))
+                    .put("text", text).put("kind", a.optString("kind", "远程注入"))
+                    .put("why", "调试指令临时塞进来的").put("source", "中转仓 INJECT")
+                    .put("chars", text.length())
+                    .put("targetMs", Math.max(1600, text.length() * 140));
+                JSONArray inj = new JSONArray(prefs.getString("remote_inject_cards", "[]"));
+                inj.put(card);
+                prefs.edit().putString("remote_inject_cards", inj.toString()).apply();
+                applyInjectedCards(); renderLibrary(); renderMe();
+                return "临时塞了一句，卡组现在 " + cards.size() + " 句（不写进公开仓）";
+            }
+            case "RELOAD_CARDS":
+                loadCards(false); return "已触发重拉云端语料";
+            case "RELOAD_CONFIG":
+                syncConfig(); return "已触发重拉公开配置";
+            case "UPLOAD_LOGS":
+                doUpload(); return "已触发上传运行日志";
+            case "SELF_TEST": {
+                // 合成 3 秒「说—停—说」波形，本机跑一次打分，验证引擎没坏
+                short[] pcm = new short[ScoreEngine.SR * 3];
+                for (int i = 0; i < pcm.length; i++) {
+                    int ms = i * 1000 / ScoreEngine.SR;
+                    if (ms < 1100 || ms > 1600) {
+                        pcm[i] = (short) (Math.sin(2 * Math.PI * 180 * i / ScoreEngine.SR) * 5000);
+                    }
+                }
+                ScoreEngine.Result r = ScoreEngine.score(pcm, pcm.length, 2600, effectiveLine());
+                return "自测完成：score=" + r.score + " pass=" + r.pass
+                        + " 四维=" + r.completeness + "/" + r.fluency + "/" + r.clarity + "/" + r.prosody
+                        + " 参数=" + ScoreEngine.CFG.toJson();
+            }
+            case "CLEAR_RECORDS":
+                clearRecordsSilent(); return "本机记录已清空（令牌与语料保留）";
+            case "RESET_PALETTE":
+                prefs.edit().putString(KEY_PALETTE_JSON, "{}")
+                        .putString(KEY_PALETTE_SIG, "").apply();
+                Ui.applyRemotePalette(new JSONObject());
+                recreate();
+                return "已清掉指令配色，下次启动回到公开仓配置";
+            case "SET_NOTICE":
+                notice = a.optString("text", "");
+                prefs.edit().putString(KEY_NOTICE, notice).apply();
+                applyNotice();
+                return "顶部提示已改为「" + notice + "」";
+            default:
+                return "未实现的动作";
+        }
+    }
+
+    private JSONObject buildSnapshot() {
+        try {
+            JSONObject o = new JSONObject()
+                .put("app", BuildConfig.VERSION_NAME)
+                .put("vc", BuildConfig.VERSION_CODE)
+                .put("api", android.os.Build.VERSION.SDK_INT)
+                .put("device", android.os.Build.MANUFACTURER + "/" + android.os.Build.MODEL)
+                .put("ts", System.currentTimeMillis())
+                .put("page", page).put("state", st)
+                .put("dark", dark).put("big", big)
+                .put("passLine", passLine).put("effectiveLine", effectiveLine())
+                .put("sensitivity", sensitivity)
+                .put("cards", cards.size()).put("passed", passed.size())
+                .put("streak", streak).put("fav", fav.size())
+                .put("scoreAvg", scoreN == 0 ? 0 : Math.round((float) scoreSum / scoreN))
+                .put("scoreN", scoreN)
+                .put("pendingLogs", log.pendingCount())
+                .put("executedCommands", executedCount)
+                .put("configVersion", configVersion)
+                .put("notice", notice)
+                .put("features", features)
+                .put("scoreConfig", ScoreEngine.CFG.toJson())
+                .put("palette", new JSONObject(Ui.currentPalette()))
+                .put("currentCard", cards.isEmpty() ? "" : cards.get(Math.min(idx, cards.size()-1)).optString("id"))
+                .put("recentLog", recentLogText(20));
+            return o;
+        } catch (Exception e) { log.error("snapshot", e); return new JSONObject(); }
+    }
+
+    private String recentLogText(int maxLines) {
+        try {
+            File f = new File(getFilesDir(), "local.jsonl");
+            if (!f.exists()) return "";
+            java.util.List<String> lines = new ArrayList<>();
+            java.io.BufferedReader b = new java.io.BufferedReader(new java.io.FileReader(f));
+            String l; while ((l = b.readLine()) != null) lines.add(l);
+            b.close();
+            StringBuilder s = new StringBuilder();
+            for (int i = Math.max(0, lines.size() - maxLines); i < lines.size(); i++)
+                s.append(lines.get(i)).append('\n');
+            return s.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    // ── 日志上传 ────────────────────────────────────────────────
     private void doUpload() {
         if (getToken().isEmpty()) { askToken(); return; }
         meStatus.setText("上传中，只传文字和数字");
@@ -715,10 +1054,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         new Thread(() -> {
             String res = log.upload(t);
             ui.post(() -> {
-                meStatus.setText(res);
-                appendLog(res);
-                toast(res);
-                refreshStatus();
+                meStatus.setText(res); appendLog(res); toast(res); refreshStatus();
+                syncCommands(false);
             });
         }).start();
     }
@@ -732,14 +1069,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         in.setHint("ghp 开头的令牌"); in.setText(getToken());
         new AlertDialog.Builder(this)
             .setTitle("首次设置 GitHub 令牌")
-            .setMessage("只用来把学习记录和运行日志传到你的私密日志仓。声音绝不上传。存在本机，填一次即可。")
+            .setMessage("只用来把学习记录、运行日志和调试回执传到你的私密中转仓。声音绝不上传。存在本机，填一次即可。")
             .setView(in)
             .setPositiveButton("保存", (d, w) -> {
                 String v = in.getText().toString().trim();
                 if (v.isEmpty()) { toast("令牌不能为空"); return; }
                 prefs.edit().putString(KEY_TOKEN, v).apply();
-                refreshStatus(); appendLog("令牌已存到本机");
-                renderMe();
+                refreshStatus(); appendLog("令牌已存到本机"); renderMe();
+                syncCommands(true);
             })
             .setNegativeButton("以后再说", null).show();
     }
@@ -749,7 +1086,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         in.setInputType(InputType.TYPE_CLASS_NUMBER);
         in.setText(String.valueOf(passLine));
         new AlertDialog.Builder(this).setTitle("通过分数线")
-            .setMessage("填 60 到 95 之间的数。线越高越难往下走。")
+            .setMessage("填 40 到 95 之间的数。线越高越难往下走。")
             .setView(in)
             .setPositiveButton("定下", (d, w) -> {
                 try {
@@ -786,23 +1123,28 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private void clearRecords() {
         new AlertDialog.Builder(this).setTitle("清除本机记录")
             .setMessage("清掉已过、收藏、分数和日志。令牌和语料保留。")
-            .setPositiveButton("清掉", (d, w) -> {
-                passed.clear(); fav.clear(); fails.clear();
-                idx = 0; streak = 0; scoreSum = 0; scoreN = 0; attemptNo = 0;
-                save();
-                new File(getFilesDir(), "local.jsonl").delete();
-                new File(getFilesDir(), "sent.idx").delete();
-                recreate();
-            }).setNegativeButton("不清", null).show();
+            .setPositiveButton("清掉", (d, w) -> { clearRecordsSilent(); recreate(); })
+            .setNegativeButton("不清", null).show();
+    }
+
+    /** 远程 CLEAR_RECORDS 用：静默执行，不弹确认框。 */
+    private void clearRecordsSilent() {
+        passed.clear(); fav.clear(); fails.clear();
+        idx = 0; streak = 0; scoreSum = 0; scoreN = 0; attemptNo = 0;
+        save();
+        new File(getFilesDir(), "local.jsonl").delete();
+        new File(getFilesDir(), "sent.idx").delete();
+        appendLog("远程指令清掉了本机记录");
     }
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("关于")
-            .setMessage("开口练习 跟读\n版本 " + BuildConfig.VERSION_NAME
+            .setMessage("开口练习 跟读 v4「亮话」\n版本 " + BuildConfig.VERSION_NAME
                     + "\n包名 " + BuildConfig.APPLICATION_ID
-                    + "\n\n一句人写的好话，读出来，本机打分。"
+                    + "\n\n一句人写的好话，读出来，本机打分。点一下开始，说完再点一下。"
                     + "\n声音只在内存里算完就丢，不落盘、不上传。"
-                    + "\n传到私密仓的只有学习记录和修 bug 用的运行日志。")
+                    + "\n\n配色、语料、打分模型来自公开仓 app_config.json；"
+                    + "调试指令与诊断快照走私密中转仓。改仓库就能调，不用重装。")
             .setPositiveButton("知道了", null).show();
     }
 
@@ -814,8 +1156,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         sensitivity = prefs.getInt(KEY_SENS, 1);
         dark = prefs.getBoolean(KEY_DARK, false);
         big = prefs.getBoolean(KEY_BIG, false);
+        page = prefs.getInt(KEY_PAGE, PAGE_PRACTICE);       // B4
         scoreSum = prefs.getInt(KEY_SCORE_SUM, 0);
         scoreN = prefs.getInt(KEY_SCORE_N, 0);
+        notice = prefs.getString(KEY_NOTICE, "");
+        try { features = new JSONObject(prefs.getString(KEY_FEATURES, defaultFeatures().toString())); }
+        catch (Exception e) { features = defaultFeatures(); }
         for (String k : new String[]{KEY_PASSED, KEY_FAV}) {
             Set<String> target = k.equals(KEY_PASSED) ? passed : fav;
             target.clear();
@@ -826,8 +1172,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         String fm = prefs.getString(KEY_FAILS, "");
         if (!fm.isEmpty()) for (String p : fm.split(",")) {
             String[] kv = p.split(":");
-            if (kv.length == 2) try { fails.put(kv[0], Integer.parseInt(kv[1])); } catch (Exception ignored) { }
+            if (kv.length == 2) try { fails.put(kv[0], Integer.parseInt(kv[1])); }
+            catch (Exception ignored) { }
         }
+        executedCount = remote == null ? 0 : remote.doneIds().size();
     }
 
     private void save() {
@@ -862,10 +1210,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (meLog != null) meLog.setText(line.length() > 1600 ? line.substring(0, 1600) : line);
     }
 
-    private void setMain(String label, int color, boolean enabled) {
+    private void setMain(String label, int bg, int fg, boolean enabled) {
         recBtn.setText(label);
         recBtn.setEnabled(enabled);
-        ((GradientDrawable) recBtn.getBackground()).setColor(color);
+        recBtn.setTextColor(fg);
+        ((GradientDrawable) recBtn.getBackground()).setColor(bg);
     }
 
     private int dp(int v) { return Ui.dp(this, v); }
@@ -875,7 +1224,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
         byte[] b = new byte[8192]; int n;
         while ((n = in.read(b)) > 0) o.write(b, 0, n);
-        in.close(); return o.toString("UTF-8");
+        if (in != null) in.close();
+        return o.toString("UTF-8");
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {

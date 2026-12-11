@@ -46,6 +46,41 @@ main = (java_dir/"MainActivity.java").read_text(encoding="utf-8")
 engine = (java_dir/"ScoreEngine.java").read_text(encoding="utf-8")
 capture = (java_dir/"AudioCapture.java").read_text(encoding="utf-8")
 logs = (java_dir/"DrillLog.java").read_text(encoding="utf-8")
+remote = (java_dir/"Remote.java").read_text(encoding="utf-8")
+ui = (java_dir/"Ui.java").read_text(encoding="utf-8")
+chk((java_dir/"Remote.java").exists(), "v4 远程控制面 Remote.java 缺失")
+chk("ACTIONS" in remote and "allowed(" in remote, "指令白名单缺失")
+for act in ["PING","SNAPSHOT","SET_PALETTE","SET_SCORE_PARAM","SELF_TEST","CLEAR_RECORDS","RESET_PALETTE"]:
+    chk('"'+act+'"' in remote, "指令白名单缺 "+act)
+chk("doneIds" in remote and "markDone" in remote, "指令幂等机制缺失")
+chk("ackAsync" in remote and "snapshot(" in remote, "ACK / 快照回写缺失")
+chk("commands/pending.json" in remote and "ack/" in remote and "snapshots/" in remote,
+    "中转仓远程路径漂移")
+chk("syncCommands" in main and "applyConfig" in main and "buildSnapshot" in main,
+    "v4 远程控制面未接进主界面")
+chk("setAutoStopListener" in main and "stopAndScore()" in remote+main,
+    "B1 自动结束回调缺失")
+chk("setMaxLines(4)" in main, "B3 长句行数修复被改坏")
+chk("HorizontalScrollView.LayoutParams" in main, "B5 布局参数修复被改坏")
+chk("KEY_PAGE" in main, "B4 页面恢复被改坏")
+chk("applyRemotePalette" in ui and "reapply" in ui, "B6 远程配色覆盖缺失")
+
+# 公开配置层
+cfg = ROOT/"app_config.json"
+chk(cfg.exists(), "v4 公开配置 app_config.json 缺失")
+if cfg.exists():
+    try:
+        d = json.loads(cfg.read_text(encoding="utf-8"))
+        chk(d.get("version",0) >= 4, "公开配置版本过低")
+        pal = d.get("palette", {})
+        chk(all(k in pal for k in ["paper","ink","accent","haze","apricot","quiet"]),
+            "配色 token 不齐")
+        chk(all(isinstance(v,str) and v.startswith("#") and len(v)==7 for v in pal.values()),
+            "色值格式不对")
+        chk(isinstance(d.get("injectCards"), list), "injectCards 不是数组")
+        chk("score" in d and "features" in d, "打分/功能开关配置缺失")
+    except Exception as e:
+        errs.append("app_config.json 解析失败: "+str(e))
 
 chk(f'RELAY_REPO = "{RELAY}"' in logs, "日志仓名漂移")
 chk('DIR = "logs"' in logs, "上传目录不是 logs/")
@@ -55,7 +90,7 @@ chk("ScoreEngine.score" in main and "showResult" in main, "本地打分链路缺
 chk("nextBtn.setVisibility(r.pass" in main, "过/不过卡关逻辑被改坏")
 
 # 音频不出机：源码里不许有落盘/编码/上传音频的痕迹
-alljava = main + engine + capture + logs
+alljava = main + engine + capture + logs + remote + ui
 for bad, why in [("setOutputFile", "发现写音频文件"),
                  ("OutputFormat.MPEG_4", "发现音频编码"),
                  ("answers/", "发现旧版音频中转目录"),
@@ -79,4 +114,4 @@ for f in ROOT.rglob("*"):
 if errs:
     for e in errs: print("FAIL", e)
     sys.exit(1)
-print(f"[CONTRACT] OK · 包名 {PKG} · {len(cs)} 张精品语料卡 · 音频不出机 · 仅日志上传")
+print(f"[CONTRACT] OK · 包名 {PKG} · {len(cs)} 张精品语料卡 · v4 远程控制面 · 音频不出机 · 仅日志与文字回执")

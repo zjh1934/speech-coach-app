@@ -1,8 +1,9 @@
 package com.yuanbao.speechcoach;
 
-// v3 设计 Token：来自 design/DESIGN_PLAN_v3.md（按 anthropics/skills frontend-design 的两遍法产出）。
-// 宣纸底 + 墨字 + 松色唯一强调；结构件直角、浮层全圆；无阴影、无渐变、无描边网格。
-// 每个 View 只在一处设背景，避免样式互相覆盖。
+// v4「亮话 · Clear Reply」设计 Token：见 design/DESIGN_PLAN_v4.md。
+// 冷亮晴白底 + 靛字 + 晴蓝辅助线 + 杏色状态；主按钮是靛底杏字，不是学习 App 的蓝底白字。
+// 关键：整套色值可被公开仓 app_config.json 远程覆盖，APK 不用重装就能换肤。
+// 顺序固定：setDark() 先铺基础 → applyRemotePalette() 再覆盖（避免被主题冲掉）。
 
 import android.content.Context;
 import android.graphics.Typeface;
@@ -13,28 +14,90 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 public final class Ui {
 
-    public static int PAPER = 0xFFE9EEE8;   // 宣
-    public static int INK   = 0xFF121A16;   // 墨
-    public static int PINE  = 0xFF2E6A4E;   // 松：唯一强调
-    public static int MOSS  = 0xFF77867C;   // 苔
-    public static int FROST = 0xFFF4F7F3;   // 霜
-    public static int VERM  = 0xFFA23E36;     // 朱：仅录音中
-    public static int RULE  = 0xFFD3DCD5;   // 未激活刻度
-    public static int WHITE = 0xFFFFFFFF;
+    // 六个命名色值
+    public static int PAPER  = 0xFFF5F9FA;  // 晴白
+    public static int INK    = 0xFF20323F;  // 靛
+    public static int ACCENT = 0xFF3B7EA8;  // 晴蓝
+    public static int HAZE   = 0xFFDDE9EE;  // 雾
+    public static int APRICOT= 0xFFE9A23B;  // 杏
+    public static int QUIET  = 0xFF7C919C;  // 静
+    public static final int WHITE = 0xFFFFFFFF;
+
+    private static final Map<String, Integer> REMOTE = new LinkedHashMap<>();
+    private static boolean darkMode = false;
 
     private Ui() { }
 
-    public static void setDark(boolean dark) {
+    private static void base(boolean dark) {
         if (dark) {
-            PAPER = 0xFF141A16; INK = 0xFFF0F4EF; PINE = 0xFF7FB79A;
-            MOSS = 0xFF9AA89F; FROST = 0xFF1E2621; RULE = 0xFF2D3831;
+            put("paper", 0xFF16222B); put("ink", 0xFFF1F6F8);
+            put("accent", 0xFF7FB6D6); put("haze", 0xFF243440);
+            put("apricot", 0xFFF0BA63); put("quiet", 0xFF9DB0BA);
         } else {
-            PAPER = 0xFFE9EEE8; INK = 0xFF121A16; PINE = 0xFF2E6A4E;
-            MOSS = 0xFF77867C; FROST = 0xFFF4F7F3; RULE = 0xFFD3DCD5;
+            put("paper", 0xFFF5F9FA); put("ink", 0xFF20323F);
+            put("accent", 0xFF3B7EA8); put("haze", 0xFFDDE9EE);
+            put("apricot", 0xFFE9A23B); put("quiet", 0xFF7C919C);
         }
     }
+
+    private static void put(String k, int v) {
+        switch (k) {
+            case "paper": PAPER = v; break;
+            case "ink": INK = v; break;
+            case "accent": ACCENT = v; break;
+            case "haze": HAZE = v; break;
+            case "apricot": APRICOT = v; break;
+            case "quiet": QUIET = v; break;
+        }
+    }
+
+    public static void setDark(boolean dark) {
+        darkMode = dark;
+        base(dark);
+        reapply();
+    }
+
+    /** 远程覆盖：只认六个白名单 key，格式 #RRGGBB 或 #AARRGGBB。 */
+    public static int applyRemotePalette(JSONObject palette) {
+        int n = 0;
+        REMOTE.clear();
+        if (palette == null) { reapply(); return 0; }
+        String[] keys = {"paper", "ink", "accent", "haze", "apricot", "quiet"};
+        for (String k : keys) {
+            String s = palette.optString(k, "");
+            if (!s.startsWith("#")) continue;
+            try {
+                String hex = s.substring(1);
+                int v = (int) Long.parseLong(hex, 16);
+                if (hex.length() == 6) v |= 0xFF000000;
+                REMOTE.put(k, v); n++;
+            } catch (Exception ignored) { }
+        }
+        reapply();
+        return n;
+    }
+
+    private static void reapply() {
+        for (Map.Entry<String, Integer> e : REMOTE.entrySet()) put(e.getKey(), e.getValue());
+    }
+
+    public static Map<String, String> currentPalette() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("paper", hex(PAPER)); m.put("ink", hex(INK));
+        m.put("accent", hex(ACCENT)); m.put("haze", hex(HAZE));
+        m.put("apricot", hex(APRICOT)); m.put("quiet", hex(QUIET));
+        m.put("dark", String.valueOf(darkMode));
+        return m;
+    }
+
+    private static String hex(int c) { return String.format("#%08X", c); }
 
     public static int dp(Context c, int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
@@ -83,7 +146,7 @@ public final class Ui {
         return t;
     }
 
-    /** 主按钮：直角，不加圆角；底部一条墨线由调用方单独画。 */
+    /** 主按钮：直角，不加圆角；v4 靛底杏字（录音中反相为杏底靛字）。 */
     public static Button rectButton(Context c, String s, int bg, int fg, int sp) {
         Button b = new Button(c);
         b.setText(s);
@@ -103,7 +166,7 @@ public final class Ui {
 
     /** 工具键：纯文字，48dp 触控，无边框。 */
     public static TextView tool(Context c, String s) {
-        TextView t = label(c, s, 15, MOSS, false);
+        TextView t = label(c, s, 15, QUIET, false);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(c, 48));
         t.setPadding(dp(c, 6), dp(c, 8), dp(c, 6), dp(c, 8));
