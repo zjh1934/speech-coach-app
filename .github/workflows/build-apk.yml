@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -63,9 +63,21 @@ jobs:
 
       - name: 构建 Release APK（versionCode 随 run_number 递增）
         run: |
-          set -e
-          bash ./gradlew assembleRelease --no-daemon -PciVersionCode=${{ github.run_number }}
+          set -o pipefail
+          bash ./gradlew assembleRelease --no-daemon --stacktrace -PciVersionCode=${{ github.run_number }} 2>&1 | tee build.log
           test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: 失败日志回写（[skip ci]，供工程侧定位）
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.email "actions@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          tail -c 80000 build.log > build-error.log
+          git add -f build-error.log
+          git commit -m "ci: build failure log run ${{ github.run_number }} [skip ci]"
+          git push origin HEAD:main
 
       - name: 验签 + 生成固定直链产物
         run: |
