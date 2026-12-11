@@ -1,0 +1,815 @@
+{
+  "version": 1,
+  "updated": "2026-12-12",
+  "passScore": 70,
+  "note": "精品语料卡：由我维护；用户遇到好句子丢给我即追加。APP 启动拉最新，离线用内置兜底",
+  "weights": {
+    "completeness": 0.3,
+    "fluency": 0.3,
+    "clarity": 0.25,
+    "prosody": 0.15
+  },
+  "bands": [
+    {
+      "max": 59,
+      "label": "再读一遍",
+      "color": "#E5484D"
+    },
+    {
+      "max": 79,
+      "label": "接近了",
+      "color": "#F5A524"
+    },
+    {
+      "max": 100,
+      "label": "通过",
+      "color": "#2E9E6B"
+    }
+  ],
+  "cards": [
+    {
+      "id": "C-12443f43",
+      "text": "近朱者赤，近你者强。",
+      "kind": "幽默·接梗",
+      "why": "更幽默版",
+      "source": "有梗日记《高情商万能接话术（便携背诵版）》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默",
+        "高情商"
+      ],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-5b466f25",
+      "text": "从从容容，连滚带爬",
+      "kind": "幽默·接梗",
+      "why": "精准吐槽体面面具下的狼狈",
+      "source": "胖虎和拖拖《2026怼人指南：优雅扎心，笑着赢麻》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默",
+        "带梗",
+        "职场",
+        "2026"
+      ],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-8adca674",
+      "text": "已严肃品鉴，不烧心",
+      "kind": "幽默·接梗",
+      "why": "2026 年度流行语/当年新梗的公开原句，紧跟热点",
+      "source": "《语言文字周报》2026十大网络流行语 / 澎湃新闻 2026-12-10；2026年9月新梗盘点",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "带梗",
+        "2026",
+        "幽默"
+      ],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-7922d9ff",
+      "text": "还在路上，可能堵车了。",
+      "kind": "幽默·接梗",
+      "why": "更幽默版",
+      "source": "有梗日记《高情商万能接话术（便携背诵版）》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默"
+      ],
+      "chars": 9,
+      "targetMs": 2842,
+      "tier": 1
+    },
+    {
+      "id": "C-fc13db47",
+      "text": "你胆子真是肥嘟嘟的",
+      "kind": "幽默·接梗",
+      "why": "2026 年度流行语/当年新梗的公开原句，紧跟热点",
+      "source": "《语言文字周报》2026十大网络流行语 / 澎湃新闻 2026-12-10；2026年9月新梗盘点",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "带梗",
+        "2026",
+        "幽默"
+      ],
+      "chars": 9,
+      "targetMs": 2842,
+      "tier": 1
+    },
+    {
+      "id": "C-4f6d07d4",
+      "text": "早，今天份的想念已送达。",
+      "kind": "幽默·接梗",
+      "why": "更幽默版",
+      "source": "有梗日记《高情商万能接话术（便携背诵版）》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默"
+      ],
+      "chars": 10,
+      "targetMs": 3080,
+      "tier": 1
+    },
+    {
+      "id": "C-db6b80dc",
+      "text": "基础不基础？拉胯不拉胯？",
+      "kind": "幽默·接梗",
+      "why": "重复反问的阴阳语气",
+      "source": "胖虎和拖拖《2026怼人指南：优雅扎心，笑着赢麻》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默",
+        "带梗"
+      ],
+      "chars": 10,
+      "targetMs": 3080,
+      "tier": 1
+    },
+    {
+      "id": "C-b1b73f57",
+      "text": "可不是嘛，想你想得都瘦了",
+      "kind": "幽默·接梗",
+      "why": "更幽默版",
+      "source": "有梗日记《高情商万能接话术（便携背诵版）》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默"
+      ],
+      "chars": 11,
+      "targetMs": 3319,
+      "tier": 1
+    },
+    {
+      "id": "C-f5cc331e",
+      "text": "你肝火太旺，喝点丝瓜汤吧",
+      "kind": "幽默·接梗",
+      "why": "借丝瓜汤文学吐槽东亚式沟通",
+      "source": "胖虎和拖拖《2026怼人指南：优雅扎心，笑着赢麻》/ 微信公众号",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "幽默",
+        "带梗",
+        "2026"
+      ],
+      "chars": 11,
+      "targetMs": 3319,
+      "tier": 1
+    },
+    {
+      "id": "C-bae18348",
+      "text": "贵是贵了点，但吃了不烧心",
+      "kind": "幽默·接梗",
+      "why": "2026 年度流行语/当年新梗的公开原句，紧跟热点",
+      "source": "《语言文字周报》2026十大网络流行语 / 澎湃新闻 2026-12-10；2026年9月新梗盘点",
+      "license": "公开话术合集，个人学习使用",
+      "tags": [
+        "带梗",
+        "2026",
+        "幽默"
+      ],
+      "chars": 11,
+      "targetMs": 3319,
+      "tier": 1
+    },
+    {
+      "id": "C-62b682b5",
+      "text": "我提的是正常的工作要求，不是事多。有问题我们对事说，别带情绪。",
+      "kind": "高情商·化解",
+      "why": "强势回应：不上升不对骂，把立场顶回去",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商"
+      ],
+      "chars": 27,
+      "targetMs": 7128,
+      "tier": 1
+    },
+    {
+      "id": "C-1b90fdc1",
+      "text": "我这边排期满了，今天做不完。你急的话我可以教你公式，十分钟能搞定。",
+      "kind": "高情商·守边界",
+      "why": "温柔边界：给理由、给替代方案、不担责",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "边界"
+      ],
+      "chars": 29,
+      "targetMs": 7604,
+      "tier": 1
+    },
+    {
+      "id": "C-3c700e2a",
+      "text": "确实是我没安排好时间，让你等了。后面我会提前出门，今天的事我们先开始吧。",
+      "kind": "高情商·守边界",
+      "why": "高情商：先认情绪再给方案，不纠缠",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商"
+      ],
+      "chars": 32,
+      "targetMs": 8319,
+      "tier": 1
+    },
+    {
+      "id": "C-2a5748a6",
+      "text": "我特别理解你这边赶，但我周末已经有安排了，实在挪不开。要不我帮你想想还有谁能搭把手？",
+      "kind": "高情商·守边界",
+      "why": "温柔边界：态度暖、边界清",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "边界"
+      ],
+      "chars": 38,
+      "targetMs": 9747,
+      "tier": 1
+    },
+    {
+      "id": "C-c4466e96",
+      "text": "这个表不在我职责范围内，而且我手上也有优先级更高的活。如果领导安排我做，我可以调整。",
+      "kind": "高情商·守边界",
+      "why": "强势回应",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "边界"
+      ],
+      "chars": 38,
+      "targetMs": 9747,
+      "tier": 1
+    },
+    {
+      "id": "C-22dc6e7a",
+      "text": "上次是按A方向做的，这版根据您上周的反馈调整成了B方向，主要改了三个地方，我具体说一下。",
+      "kind": "高情商·化解",
+      "why": "专业理性：不带情绪、不辩解、直接给信息",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "职场"
+      ],
+      "chars": 40,
+      "targetMs": 10223,
+      "tier": 1
+    },
+    {
+      "id": "C-76fab6c7",
+      "text": "谢谢领导，这次项目确实学到了不少，尤其是您提的那个思路。后续执行我会盯紧进度，周三给您更新。",
+      "kind": "高情商·职场",
+      "why": "专业理性：接受关心、展示成果、表达感谢",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "职场"
+      ],
+      "chars": 41,
+      "targetMs": 10461,
+      "tier": 1
+    },
+    {
+      "id": "C-368e306d",
+      "text": "这个需求涉及我们两个部门的KPI，我想先对齐一下时间节点。你那边什么时候方便？我们碰个面。",
+      "kind": "高情商·职场",
+      "why": "把「你要帮我」变成「我们一起解决」",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "职场"
+      ],
+      "chars": 41,
+      "targetMs": 10461,
+      "tier": 1
+    },
+    {
+      "id": "C-97f99842",
+      "text": "今晚家里有安排，实在走不开。我明早可以提前一小时到公司处理，或者今晚远程盯一下，您看哪种方式更合适？",
+      "kind": "高情商·守边界",
+      "why": "温柔边界：给原因、给替代、愿意配合",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "边界"
+      ],
+      "chars": 45,
+      "targetMs": 11414,
+      "tier": 1
+    },
+    {
+      "id": "C-855fa597",
+      "text": "收到，这个任务我梳理一下。目前我手上有A、B、C三项在推进，预计本周交付。这个新的任务我大概需要X天，您看优先级怎么排？",
+      "kind": "高情商·职场",
+      "why": "专业理性",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "职场"
+      ],
+      "chars": 52,
+      "targetMs": 13080,
+      "tier": 1
+    },
+    {
+      "id": "C-381d8aee",
+      "text": "领导，我想跟您聊聊职业规划。经过这段时间的思考，我决定接受一个新的机会。感谢您这段时间的指导和信任，我会把手上的工作交接好，确保不影响团队进度。",
+      "kind": "高情商·职场",
+      "why": "体面专业又不失温度",
+      "source": "嘴替SOS（成都锦囊妙语，微信小程序，2026-04上线，软著2026SR0607015）/ zuitisos.com",
+      "license": "商用软件官网公开示例，个人学习使用",
+      "tags": [
+        "高情商",
+        "职场"
+      ],
+      "chars": 65,
+      "targetMs": 16176,
+      "tier": 1
+    },
+    {
+      "id": "C-fa9320b8",
+      "text": "半天不回就是拒绝",
+      "kind": "高情商·表达",
+      "why": "你是否知道对方收到消息？你的期限是否允许继续等待？",
+      "source": "HowToGetAlong/book/02-求助与回报.md#2",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-1998ebde",
+      "text": "再劝一次就会答应",
+      "kind": "高情商·守边界",
+      "why": "对方已经明确拒绝，还是需要补充条件才能决定？",
+      "source": "HowToGetAlong/book/02-求助与回报.md#5",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-3a32cc80",
+      "text": "现在帮忙处理一下",
+      "kind": "高情商·职场",
+      "why": "这是职责安排、临时互助还是整项交付？谁能决定你的工作优先级？ 是否已约定值班或响应安排，最晚何时需要结果，延后会产生什么具体影响？“着急”与真实截止时间要分别确认。",
+      "source": "HowToGetAlong/book/03-实习与职场.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-7a950a84",
+      "text": "就顺手一下，很快的。",
+      "kind": "高情商·职场",
+      "why": "这是职责安排、临时互助还是整项交付？谁能决定你的工作优先级？ 是否已约定值班或响应安排，最晚何时需要结果，延后会产生什么具体影响？“着急”与真实截止时间要分别确认。",
+      "source": "HowToGetAlong/book/03-实习与职场.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-eeb1899b",
+      "text": "说谎后永远不能信",
+      "kind": "高情商·关系",
+      "why": "误会来自哪件具体事？你能承认什么，哪些还需双方核实？",
+      "source": "HowToGetAlong/book/05-饭局隐私与冲突.md#4",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-89fb3038",
+      "text": "我刚才讲得不够好",
+      "kind": "高情商·守边界",
+      "why": "你是想建立联系，还是希望对方马上提供资源？ 进一步信任前，看对方是否兑现约定、尊重拒绝并为失误承担具体责任；这些行为是否在多次相处中一致？也可留意其与服务员等不掌握当前资源的人交流",
+      "source": "HowToGetAlong/book/06-长期关系与边界.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-22ff45db",
+      "text": "出了问题我全负责",
+      "kind": "高情商·关系",
+      "why": "家人是在提供建议，还是承担你选择所需的资源？哪些由你自主决定？",
+      "source": "HowToGetAlong/book/09-家庭与亲密关系.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 8,
+      "targetMs": 2604,
+      "tier": 1
+    },
+    {
+      "id": "C-71032e12",
+      "text": "帮我签一下，就这一次。",
+      "kind": "高情商·关系",
+      "why": "对方要的是普通跑腿、机构明确允许的代理，还是让你把未发生的事写成发生、冒用本人身份？是否需要本人确认？",
+      "source": "HowToGetAlong/book/01-校园合作.md#7",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 9,
+      "targetMs": 2842,
+      "tier": 1
+    },
+    {
+      "id": "C-27c8b06c",
+      "text": "这杯多少钱，我转您吧。",
+      "kind": "高情商·职场",
+      "why": "费用是否经大家同意？哪些属于共同支出，哪些是个人消费？“一起点”是否只是邀请参与，还是已经明确请客？谁负责下单、谁实际付款、你是否愿意垫整单？",
+      "source": "HowToGetAlong/book/04-朋友与金钱.md#3",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 9,
+      "targetMs": 2842,
+      "tier": 1
+    },
+    {
+      "id": "C-53bc8bcc",
+      "text": "怎么还没按我说的做",
+      "kind": "高情商·守边界",
+      "why": "对方现在需要倾听、建议还是具体协助？你有多少精力？ 这次希望听懂、支持对方，还是共同作决定？不要把“认真听了”兑换成对方必须接受你的建议。",
+      "source": "HowToGetAlong/book/06-长期关系与边界.md#4",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 9,
+      "targetMs": 2842,
+      "tier": 1
+    },
+    {
+      "id": "C-85c32df8",
+      "text": "不来就是不给我面子。",
+      "kind": "高情商·守边界",
+      "why": "你是尚未说明范围，还是已经明确答复？是否有自己作出的承诺需要处理？对方的失望与你实际能承担的事分别是什么？",
+      "source": "HowToGetAlong/book/06-长期关系与边界.md#8",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 9,
+      "targetMs": 2842,
+      "tier": 1
+    },
+    {
+      "id": "C-14e1b792",
+      "text": "帮你是情分、不帮是本职",
+      "kind": "高情商·守边界",
+      "why": "对方更在意结果反馈、署名，还是不被公开提及？",
+      "source": "HowToGetAlong/book/02-求助与回报.md#3",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 10,
+      "targetMs": 3080,
+      "tier": 1
+    },
+    {
+      "id": "C-f0d69cd5",
+      "text": "你是不是也觉得他不行",
+      "kind": "高情商·职场",
+      "why": "是在确认任务事实、表达个人感受，还是要你转述隐私、给别人定性？你实际看到什么，是否承担核实或作决定的职责？",
+      "source": "HowToGetAlong/book/03-实习与职场.md#8",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 10,
+      "targetMs": 3080,
+      "tier": 1
+    },
+    {
+      "id": "C-0a9125da",
+      "text": "请教必然显得更有能力",
+      "kind": "高情商·职场",
+      "why": "新团队目前怎样协作？问题是不了解流程，还是流程确有障碍？",
+      "source": "HowToGetAlong/book/10-求职入职与离开.md#4",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 10,
+      "targetMs": 3080,
+      "tier": 1
+    },
+    {
+      "id": "C-924f4929",
+      "text": "一起点饮料、奶茶或咖啡吧",
+      "kind": "高情商·职场",
+      "why": "费用是否经大家同意？哪些属于共同支出，哪些是个人消费？“一起点”是否只是邀请参与，还是已经明确请客？谁负责下单、谁实际付款、你是否愿意垫整单？",
+      "source": "HowToGetAlong/book/04-朋友与金钱.md#3",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 11,
+      "targetMs": 3319,
+      "tier": 1
+    },
+    {
+      "id": "C-2bdcc1fc",
+      "text": "这有什么不能说的，我只是问问。",
+      "kind": "高情商·关系",
+      "why": "你愿意分享哪些信息？提问者与场合是否适合知道这些？ 分享这些信息会影响谁，能否接受它被继续转述？对方的热情或一次帮助，不构成必须透露隐私的义务。",
+      "source": "HowToGetAlong/book/05-饭局隐私与冲突.md#2",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 13,
+      "targetMs": 3795,
+      "tier": 1
+    },
+    {
+      "id": "C-49475834",
+      "text": "感谢您的提问，我来说明一下情况...",
+      "kind": "高情商·表达",
+      "why": "保持情绪稳定：不正面冲突；用事实、数据回应：不情绪化；必要时延后处理：不当场纠缠",
+      "source": "gaoqingshang-skill/references/scenarios_crisis.md#S22",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 14,
+      "targetMs": 4033,
+      "tier": 1
+    },
+    {
+      "id": "C-f9e0698e",
+      "text": "感谢领导/XX的关照，我先干为敬，您随意。",
+      "kind": "高情商·表达",
+      "why": "敬酒不强迫：让对方\"随意\"；不能喝时用\"身体原因\"推：对方不好意思勉强；多表达感谢、尊重：少奉承",
+      "source": "gaoqingshang-skill/references/scenarios_government.md#S19",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 18,
+      "targetMs": 4985,
+      "tier": 1
+    },
+    {
+      "id": "C-b7fadd8a",
+      "text": "刚才我插话了，你先把那部分说完，我再补充。",
+      "kind": "高情商·关系",
+      "why": "这是双方都愿意谈的话题，还是对方只是在礼貌回应？",
+      "source": "HowToGetAlong/book/07-社交礼节与场合.md#5",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 18,
+      "targetMs": 4985,
+      "tier": 1
+    },
+    {
+      "id": "C-6ed8966d",
+      "text": "这次我不点啦，你们照常下单，人数里不用算我。",
+      "kind": "高情商·关系",
+      "why": "这是可以自愿选择的邀请，还是职责、已有承诺或会影响他人安排的事项？你已经决定不参加，还是确实需要确认时间与费用？",
+      "source": "HowToGetAlong/book/07-社交礼节与场合.md#11",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 19,
+      "targetMs": 5223,
+      "tier": 1
+    },
+    {
+      "id": "C-26fae813",
+      "text": "XX提出了一个很好的问题，我来详细说明一下...",
+      "kind": "高情商·表达",
+      "why": "保持情绪稳定：不正面冲突；用事实、数据回应：不情绪化；必要时延后处理：不当场纠缠",
+      "source": "gaoqingshang-skill/references/scenarios_crisis.md#S22",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 20,
+      "targetMs": 5461,
+      "tier": 1
+    },
+    {
+      "id": "C-f5111572",
+      "text": "在汇报中客观记录决策过程、执行情况，以备查证。",
+      "kind": "高情商·化解",
+      "why": "当面给领导面子：不当众对质；事后用事实澄清：书面留痕、数据说话；不主动甩锅：但也不无原则背锅",
+      "source": "gaoqingshang-skill/references/scenarios_leader.md#S04",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 20,
+      "targetMs": 5461,
+      "tier": 1
+    },
+    {
+      "id": "C-f8e6e939",
+      "text": "感谢 → 一件真实共同经历 → 与场合有关的祝福",
+      "kind": "高情商·关系",
+      "why": "这次是在欢迎、感谢还是庆祝？想表达给谁听，有什么真实的事可说？你是否愿意参加和饮酒？",
+      "source": "HowToGetAlong/book/05-饭局隐私与冲突.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 20,
+      "targetMs": 5461,
+      "tier": 1
+    },
+    {
+      "id": "C-5d5333fe",
+      "text": "关于这个问题，情况是...（客观陈述事实），数据/依据是...",
+      "kind": "高情商·表达",
+      "why": "保持情绪稳定：不正面冲突；用事实、数据回应：不情绪化；必要时延后处理：不当场纠缠",
+      "source": "gaoqingshang-skill/references/scenarios_crisis.md#S22",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 21,
+      "targetMs": 5700,
+      "tier": 1
+    },
+    {
+      "id": "C-f63453b1",
+      "text": "领导今天已经喝了不少，这杯我替领导喝，您多担待。",
+      "kind": "高情商·表达",
+      "why": "敬酒不强迫：让对方\"随意\"；不能喝时用\"身体原因\"推：对方不好意思勉强；多表达感谢、尊重：少奉承",
+      "source": "gaoqingshang-skill/references/scenarios_government.md#S19",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 21,
+      "targetMs": 5700,
+      "tier": 1
+    },
+    {
+      "id": "C-95b3be2e",
+      "text": "我今天用茶代酒，和大家一起祝贺，祝大家一切顺利！",
+      "kind": "高情商·关系",
+      "why": "这次是在欢迎、感谢还是庆祝？想表达给谁听，有什么真实的事可说？你是否愿意参加和饮酒？",
+      "source": "HowToGetAlong/book/05-饭局隐私与冲突.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 21,
+      "targetMs": 5700,
+      "tier": 1
+    },
+    {
+      "id": "C-94233331",
+      "text": "谢谢你关心，这部分我想先留给自己，就不展开说了。",
+      "kind": "高情商·关系",
+      "why": "你愿意分享哪些信息？提问者与场合是否适合知道这些？ 分享这些信息会影响谁，能否接受它被继续转述？对方的热情或一次帮助，不构成必须透露隐私的义务。",
+      "source": "HowToGetAlong/book/05-饭局隐私与冲突.md#2",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 21,
+      "targetMs": 5700,
+      "tier": 1
+    },
+    {
+      "id": "C-ab9e0a54",
+      "text": "谢谢你想着我，这次我就不参加了，祝你们玩得开心。",
+      "kind": "高情商·关系",
+      "why": "这是可以自愿选择的邀请，还是职责、已有承诺或会影响他人安排的事项？你已经决定不参加，还是确实需要确认时间与费用？",
+      "source": "HowToGetAlong/book/07-社交礼节与场合.md#11",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 21,
+      "targetMs": 5700,
+      "tier": 1
+    },
+    {
+      "id": "C-b02c6636",
+      "text": "询问考虑 → 确认共同目标 → 提出建议 → 说明理由",
+      "kind": "高情商·表达",
+      "why": "意见不同会影响哪个目标？你有什么可核对的信息与替代办法？",
+      "source": "HowToGetAlong/book/08-协作与表达.md#1",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 21,
+      "targetMs": 5700,
+      "tier": 1
+    },
+    {
+      "id": "C-27aef364",
+      "text": "这个失误确实不该发生，我会负责解决，确保影响降到最低。",
+      "kind": "高情商·表达",
+      "why": "真诚承认错误：但不自我贬低；道歉后立刻给出补救措施；道歉是起点，解决是重点",
+      "source": "gaoqingshang-skill/references/scenarios_crisis.md#S20",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 24,
+      "targetMs": 6414,
+      "tier": 1
+    },
+    {
+      "id": "C-faee3468",
+      "text": "关于这个问题，可能需要更多背景信息，要不请XX补充一下？",
+      "kind": "高情商·表达",
+      "why": "保持情绪稳定：不正面冲突；用事实、数据回应：不情绪化；必要时延后处理：不当场纠缠",
+      "source": "gaoqingshang-skill/references/scenarios_crisis.md#S22",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 25,
+      "targetMs": 6652,
+      "tier": 1
+    },
+    {
+      "id": "C-42870b97",
+      "text": "感谢XX领导一直以来的关心指导，我敬您一杯，您随意，我干了。",
+      "kind": "高情商·表达",
+      "why": "敬酒不强迫：让对方\"随意\"；不能喝时用\"身体原因\"推：对方不好意思勉强；多表达感谢、尊重：少奉承",
+      "source": "gaoqingshang-skill/references/scenarios_government.md#S19",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 26,
+      "targetMs": 6890,
+      "tier": 1
+    },
+    {
+      "id": "C-2f0420f3",
+      "text": "这个问题我们一起来看看怎么改进。你先想想方案，明天我们再讨论。",
+      "kind": "高情商·化解",
+      "why": "私下批评，公开表扬；先肯定再指出问题，最后给鼓励；对事不对人：就具体事实讨论",
+      "source": "gaoqingshang-skill/references/scenarios_subordinate.md#S13",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 28,
+      "targetMs": 7366,
+      "tier": 1
+    },
+    {
+      "id": "C-a926549e",
+      "text": "好的，这个问题我认领。会后我会认真复盘，拿出改进方案，及时向您汇报。",
+      "kind": "高情商·化解",
+      "why": "先认错态度：态度比解释重要；再分析原因：客观陈述，不带情绪；最后给方案：问题和方案一起给",
+      "source": "gaoqingshang-skill/references/scenarios_leader.md#S01",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 29,
+      "targetMs": 7604,
+      "tier": 1
+    },
+    {
+      "id": "C-1a11c228",
+      "text": "这个问题出在...（具体事实），影响是...（后果）。我们一起复盘一下原因，后续怎么避免？",
+      "kind": "高情商·化解",
+      "why": "私下批评，公开表扬；先肯定再指出问题，最后给鼓励；对事不对人：就具体事实讨论",
+      "source": "gaoqingshang-skill/references/scenarios_subordinate.md#S13",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 31,
+      "targetMs": 8080,
+      "tier": 1
+    },
+    {
+      "id": "C-0d729d9c",
+      "text": "感谢领导指出，这个问题我确实需要负责。会后我会第一时间处理，给出解决方案。",
+      "kind": "高情商·化解",
+      "why": "先认错态度：态度比解释重要；再分析原因：客观陈述，不带情绪；最后给方案：问题和方案一起给",
+      "source": "gaoqingshang-skill/references/scenarios_leader.md#S01",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 33,
+      "targetMs": 8557,
+      "tier": 1
+    },
+    {
+      "id": "C-cdfd8b1f",
+      "text": "我想把这点落实，您指的是哪次任务、哪个环节？下次最希望我先调整什么，我们确认后我再改。",
+      "kind": "高情商·化解",
+      "why": "现场是否必须澄清会影响决定的事实？哪些适合事后单独讨论？",
+      "source": "HowToGetAlong/book/03-实习与职场.md#3",
+      "license": "个人非商业学习使用许可（© 2026 YOLO / kkk-bot）",
+      "tags": [],
+      "chars": 38,
+      "targetMs": 9747,
+      "tier": 1
+    },
+    {
+      "id": "C-41a7eb11",
+      "text": "XX，这个结果和预期有差距，具体是...。我们一起来复盘一下：问题可能出在哪个环节？后续如何改进？",
+      "kind": "高情商·化解",
+      "why": "私下批评，公开表扬；先肯定再指出问题，最后给鼓励；对事不对人：就具体事实讨论",
+      "source": "gaoqingshang-skill/references/scenarios_subordinate.md#S13",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 40,
+      "targetMs": 10223,
+      "tier": 1
+    },
+    {
+      "id": "C-25bb5905",
+      "text": "这个项目过程中，我们做过几次方案调整（见会议纪要），当时是基于...的考量。现在复盘来看，有几个经验教训...",
+      "kind": "高情商·化解",
+      "why": "当面给领导面子：不当众对质；事后用事实澄清：书面留痕、数据说话；不主动甩锅：但也不无原则背锅",
+      "source": "gaoqingshang-skill/references/scenarios_leader.md#S04",
+      "license": "MIT（wanghoween-design/gaoqingshang-skill）",
+      "tags": [],
+      "chars": 43,
+      "targetMs": 10938,
+      "tier": 1
+    }
+  ]
+}

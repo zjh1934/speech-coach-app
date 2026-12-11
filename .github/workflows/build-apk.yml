@@ -50,7 +50,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: 契约校验（包名 / 签名证书 / 题目文件）
+      - name: 契约校验（包名 / 签名证书 / 语料卡 / 音频不出机）
         run: |
           set -e
           grep -q "applicationId = \"$PACKAGE_NAME\"" app/build.gradle.kts
@@ -59,7 +59,7 @@ jobs:
           keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" -alias "$KEYSTORE_ALIAS" \
             | tr -d ':' | grep -qi "$CERT_SHA256" || { echo "::error::签名证书指纹漂移"; exit 1; }
           python3 tools/check_contract.py
-          echo "[CONTRACT] 包名 $PACKAGE_NAME / 证书 $CERT_SHA256 / 中转仓 speech-coach-relay 一致"
+          echo "[CONTRACT] 包名 $PACKAGE_NAME / 证书 $CERT_SHA256 / 日志仓 speech-coach-relay / 音频不出机"
 
       - name: 构建 Release APK（versionCode 随 run_number 递增）
         run: |

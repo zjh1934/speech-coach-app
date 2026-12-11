@@ -1,15 +1,18 @@
 package com.yuanbao.speechcoach;
 
-// 基于现成开源录音 App（treynetcodes/Audio-Recorder-App，MediaRecorder + 权限处理）
-// 与 GitHub Contents API 官方上传模式微调而成。详见仓库 README「代码来源与改动」。
-// 交互只有两步：录音 → 交题。令牌只在首次打开时填一次，存在本机私有 SharedPreferences。
+// 开口练习 · 跟读（v2）
+// 形态：给我一句精品语料 → 我读出来 → APP 本地算分 → 过就下一句，不过卡住重读。
+// 音频只在内存里，不落盘、不上传。传到 GitHub 的只有「学习记录 + 运行日志」。
+// 界面参照商用离线跟读 App（SpeakScore / Fluent / 驰声）：语料大卡、实时电平条、
+// 环形分数盘、四维分项、绿/黄/红分档、连过计数、下一题/再试一次双态。
 
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.media.MediaRecorder;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,400 +21,460 @@ import android.text.InputType;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
-    // ── 预设：中转仓、题库、文件名协议都固定，用户不用填空 ─────────────────
-    private static final String RELAY_OWNER = "zjh1934";
-    private static final String RELAY_REPO = "speech-coach-relay";   // 私密仓
-    private static final String BRANCH = "main";
-    private static final String ANSWERS_DIR = "answers";
-    private static final String QUESTIONS_URL =
-            "https://raw.githubusercontent.com/zjh1934/speech-coach-app/main/questions.json";
-    private static final String PREFS = "speech_coach_prefs";
+    private static final String CARDS_URL =
+        "https://raw.githubusercontent.com/zjh1934/speech-coach-app/main/drill_cards.json";
+    private static final String PREFS = "drill_prefs";
     private static final String KEY_TOKEN = "gh_token";
-    private static final long MAX_RECORD_MS = 90_000L;
+    private static final String KEY_IDX = "card_idx";
+    private static final String KEY_PASSED = "passed_ids";
+    private static final String KEY_STREAK = "streak";
     private static final int REQ_MIC = 1;
 
-    // 题库拉不到时的兜底（与软件仓库 questions.json / 腾讯文档今日题一致）
-    private static final String[][] DEFAULT_QUESTIONS = {
-            {"Q-516cce425b", "A 带梗社交", "对方说「最好的社交，是你抛梗、我接梗」。开口接一句：接得住、不装懂、不尬吹，顺手把话往前推。"},
-            {"Q-2728867dcd", "B 阴阳怪气", "同事阴阳你「就你事多」。开口回应：先接住对方，再把立场守住，不上升不对骂。"},
-            {"Q-efa21116b5", "C 被冷落", "发言被无视、群聊没人理。开口把这一下化解掉：坦然、有趣，别解释别翻脸。"},
-            {"Q-d76c598272", "D 2026热点评述", "「幸福者退让」被质疑像受害者有罪论。开口讲 45 秒：第一句给结论，中间一层反转，最后收住。"},
-    };
-
-    private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final List<String[]> questions = new ArrayList<>();
-    private ArrayAdapter<String> qAdapter;
+    private final List<JSONObject> cards = new ArrayList<>();
+    private final Set<String> passed = new HashSet<>();
+    private SharedPreferences prefs;
+    private DrillLog log;
+    private AudioCapture capture;
 
-    private TextView statusView, promptView, timerView, logView;
-    private Spinner qSpinner;
-    private Button recBtn, submitBtn;
+    private int idx = 0, streak = 0, attemptNo = 0, passLine = 70;
+    private boolean recording = false, whyOpen = false;
+    private long recStart;
 
-    private MediaRecorder recorder;
-    private File currentFile;
-    private long recordStart;
-    private boolean recording;
+    // ── UI ────────────────────────────────────────────────────
+    private TextView headInfo, kindChip, cardText, whyText, targetText, recHint, timerText;
+    private TextView verdictText, tipText, statusText, logText, streakText;
+    private ProgressBar progress;
+    private WaveView wave;
+    private ScoreRingView ring;
+    private LinearLayout resultPanel, barsBox, nextBox;
+    private Button recBtn, nextBtn, retryBtn, uploadBtn, tokenBtn, whyBtn;
+
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!recording) return;
-            long s = (System.currentTimeMillis() - recordStart) / 1000;
-            timerView.setText("录音中  " + s + " 秒 / 最长 90 秒");
-            if (System.currentTimeMillis() - recordStart >= MAX_RECORD_MS) stopRecording();
-            else ui.postDelayed(this, 1000);
+            int s = (int) ((System.currentTimeMillis() - recStart) / 1000);
+            timerText.setText("● 录音中  " + s + " 秒 · 再点一下结束");
+            ui.postDelayed(this, 500);
         }
     };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        log = new DrillLog(this);
+        restore();
         buildUi();
-        if (getToken().isEmpty()) askToken();
-        else refreshStatus();
+        log.event("APP_START");
+        if (getToken().isEmpty()) askToken(); else refreshStatus();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
-        loadQuestions();
+        loadCards(true);
+        loadCards(false);   // 异步拉云端最新语料（我维护后 push 即生效）
+        renderCard();
     }
 
-    // ── 界面：竖屏、大按钮、只有「录音」和「交题」两个主操作 ──────────────
+    // ── 界面构建 ───────────────────────────────────────────────
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF7F8FA);
-        int pad = dp(20);
-        root.setPadding(pad, dp(28), pad, pad);
+        LinearLayout root = box(LinearLayout.VERTICAL, 0xFFF4F6F8);
+        root.setPadding(dp(18), dp(24), dp(18), dp(28));
 
-        TextView title = new TextView(this);
-        title.setText("开口练习 · 交题");
-        title.setTextSize(24);
-        title.setTextColor(0xFF1A1A1A);
-        title.getPaint().setFakeBoldText(true);
+        TextView title = text("开口练习 · 跟读", 23, 0xFF16202B, true);
         root.addView(title);
+        headInfo = text("语料加载中…", 12, 0xFF8A94A2, false);
+        headInfo.setPadding(0, dp(4), 0, dp(12));
+        root.addView(headInfo);
 
-        statusView = new TextView(this);
-        statusView.setTextSize(13);
-        statusView.setTextColor(0xFF5A6472);
-        statusView.setPadding(0, dp(6), 0, dp(18));
-        root.addView(statusView);
+        // 今日进度条 + 连过
+        LinearLayout meta = box(LinearLayout.HORIZONTAL, 0);
+        meta.setGravity(Gravity.CENTER_VERTICAL);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100); progress.setProgress(0);
+        meta.addView(progress, new LinearLayout.LayoutParams(0, dp(8), 1f));
+        streakText = text("连过 0", 12, 0xFFE07A1F, true);
+        streakText.setPadding(dp(12), 0, 0, 0);
+        meta.addView(streakText);
+        root.addView(meta, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView qLabel = new TextView(this);
-        qLabel.setText("今日题目");
-        qLabel.setTextSize(13);
-        qLabel.setTextColor(0xFF8A94A2);
-        root.addView(qLabel);
-
-        qSpinner = new Spinner(this);
-        qAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new ArrayList<String>());
-        qAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        qSpinner.setAdapter(qAdapter);
-        qSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
-                if (pos >= 0 && pos < questions.size()) promptView.setText(questions.get(pos)[2]);
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        // 语料大卡（商用 App 的「评测前」态）
+        LinearLayout card = box(LinearLayout.VERTICAL, 0xFFFFFFFF);
+        GradientDrawable cd = (GradientDrawable) card.getBackground();
+        cd.setCornerRadius(dp(20)); cd.setColor(0xFFFFFFFF);
+        card.setPadding(dp(20), dp(20), dp(20), dp(18));
+        card.setElevation(dp(3));
+        kindChip = text("高情商", 11, 0xFF2E7D62, true);
+        kindChip.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable kd = new GradientDrawable(); kd.setColor(0xFFE3F4EC); kd.setCornerRadius(dp(20));
+        kindChip.setBackground(kd);
+        card.addView(kindChip, new LinearLayout.LayoutParams(-2, -2));
+        cardText = text("正在装载语料…", 23, 0xFF16202B, true);
+        cardText.setPadding(0, dp(16), 0, dp(8));
+        cardText.setLineSpacing(dp(6), 1f);
+        card.addView(cardText);
+        whyText = text("", 13, 0xFF6B7684, false);
+        whyText.setVisibility(View.GONE);
+        card.addView(whyText);
+        whyBtn = smallBtn("这句好在哪 ▾");
+        whyBtn.setOnClickListener(v -> {
+            whyOpen = !whyOpen;
+            whyText.setVisibility(whyOpen ? View.VISIBLE : View.GONE);
+            whyBtn.setText(whyOpen ? "收起 ▴" : "这句好在哪 ▾");
         });
-        root.addView(qSpinner, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+        card.addView(whyBtn, new LinearLayout.LayoutParams(-2, -2));
+        targetText = text("", 12, 0xFF9AA3AE, false);
+        targetText.setPadding(0, dp(10), 0, 0);
+        card.addView(targetText);
+        root.addView(card, new LinearLayout.LayoutParams(-1, -2));
 
-        promptView = new TextView(this);
-        promptView.setTextSize(16);
-        promptView.setTextColor(0xFF222831);
-        promptView.setPadding(0, dp(14), 0, dp(20));
-        promptView.setLineSpacing(dp(4), 1f);
-        root.addView(promptView);
+        // 实时电平条
+        wave = new WaveView(this);
+        root.addView(wave, new LinearLayout.LayoutParams(-1, dp(64)));
+        recHint = text("照着上面这句，读出来", 13, 0xFF6B7684, false);
+        recHint.setGravity(Gravity.CENTER); recHint.setPadding(0, dp(8), 0, dp(6));
+        root.addView(recHint);
 
+        // 大录音按钮
         recBtn = new Button(this);
-        recBtn.setText("●  开始录音");
-        recBtn.setTextSize(19);
-        recBtn.setAllCaps(false);
-        root.addView(recBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
-        recBtn.setOnClickListener(v -> {
-            if (recording) { stopRecording(); return; }
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
-                toast("先给麦克风权限，再点录音");
-                return;
-            }
-            startRecording();
+        recBtn.setText("●  开始跟读"); recBtn.setTextSize(18); recBtn.setAllCaps(false);
+        recBtn.setTextColor(0xFFFFFFFF);
+        GradientDrawable rb = new GradientDrawable(); rb.setColor(0xFF2E9E6B); rb.setCornerRadius(dp(34));
+        recBtn.setBackground(rb);
+        root.addView(recBtn, new LinearLayout.LayoutParams(-1, dp(66)));
+        recBtn.setOnClickListener(v -> onRecordTap());
+        timerText = text("", 12, 0xFF8A94A2, false);
+        timerText.setGravity(Gravity.CENTER); timerText.setPadding(0, dp(8), 0, dp(4));
+        root.addView(timerText);
+
+        // 结果面板（「评测后」态）
+        resultPanel = box(LinearLayout.VERTICAL, 0xFFFFFFFF);
+        GradientDrawable rd = (GradientDrawable) resultPanel.getBackground();
+        rd.setCornerRadius(dp(20)); rd.setColor(0xFFFFFFFF);
+        resultPanel.setPadding(dp(18), dp(18), dp(18), dp(18));
+        resultPanel.setElevation(dp(3));
+        resultPanel.setVisibility(View.GONE);
+
+        LinearLayout top = box(LinearLayout.HORIZONTAL, 0);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ring = new ScoreRingView(this);
+        top.addView(ring, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        LinearLayout rt = box(LinearLayout.VERTICAL, 0);
+        verdictText = text("", 20, 0xFF2E9E6B, true); rt.addView(verdictText);
+        tipText = text("", 13, 0xFF6B7684, false); tipText.setPadding(0, dp(6), 0, 0); rt.addView(tipText);
+        top.addView(rt, new LinearLayout.LayoutParams(0, -2, 1f));
+        resultPanel.addView(top);
+
+        barsBox = box(LinearLayout.VERTICAL, 0);
+        barsBox.setPadding(0, dp(14), 0, 0);
+        resultPanel.addView(barsBox);
+
+        nextBox = box(LinearLayout.HORIZONTAL, 0);
+        nextBox.setPadding(0, dp(14), 0, 0);
+        retryBtn = bigBtn("再读一遍", 0xFFE9EDF1, 0xFF3A4552);
+        nextBtn = bigBtn("下一句 →", 0xFF2E9E6B, 0xFFFFFFFF);
+        nextBox.addView(retryBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        nextBox.addView(nextBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        resultPanel.addView(nextBox);
+        retryBtn.setOnClickListener(v -> { resultPanel.setVisibility(View.GONE); wave.setLive(false); });
+        nextBtn.setOnClickListener(v -> {
+            idx = (idx + 1) % Math.max(cards.size(), 1);
+            attemptNo = 0; save(); resultPanel.setVisibility(View.GONE);
+            wave.setLive(false); renderCard(); log.event("CARD_NEXT", "idx=" + idx);
         });
+        root.addView(resultPanel, new LinearLayout.LayoutParams(-1, -2));
 
-        timerView = new TextView(this);
-        timerView.setTextSize(13);
-        timerView.setTextColor(0xFF8A94A2);
-        timerView.setGravity(Gravity.CENTER);
-        timerView.setPadding(0, dp(8), 0, dp(8));
-        root.addView(timerView, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        submitBtn = new Button(this);
-        submitBtn.setText("↑  交题（上传录音）");
-        submitBtn.setTextSize(18);
-        submitBtn.setAllCaps(false);
-        root.addView(submitBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)));
-        submitBtn.setOnClickListener(v -> submitAnswer());
-
-        logView = new TextView(this);
-        logView.setTextSize(13);
-        logView.setTextColor(0xFF5A6472);
-        logView.setPadding(0, dp(18), 0, dp(10));
-        root.addView(logView);
-
-        Button tokenBtn = new Button(this);
-        tokenBtn.setText("重填 GitHub 令牌");
-        tokenBtn.setTextSize(12);
-        tokenBtn.setAllCaps(false);
-        root.addView(tokenBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)));
+        // 底部：日志 / 令牌 / 状态
+        LinearLayout foot = box(LinearLayout.HORIZONTAL, 0);
+        uploadBtn = smallBtn("↑ 上传运行日志");
+        tokenBtn = smallBtn("重填令牌");
+        foot.addView(uploadBtn); foot.addView(tokenBtn);
+        root.addView(foot);
+        uploadBtn.setOnClickListener(v -> doUpload());
         tokenBtn.setOnClickListener(v -> askToken());
 
-        ScrollView sv = new ScrollView(this);
-        sv.addView(root);
+        statusText = text("", 12, 0xFF8A94A2, false);
+        statusText.setPadding(0, dp(10), 0, 0);
+        root.addView(statusText);
+        logText = text("", 11, 0xFF9AA3AE, false);
+        logText.setPadding(0, dp(6), 0, 0);
+        root.addView(logText);
+
+        ScrollView sv = new ScrollView(this); sv.addView(root);
         setContentView(sv);
     }
 
-    // ── 令牌：只在首次打开时填一次，绝不写进公开仓库/日志 ─────────────────
-    private String getToken() {
-        return prefs.getString(KEY_TOKEN, "").trim();
-    }
-
-    private void askToken() {
-        final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setHint("ghp_ 开头的 Personal Access Token");
-        input.setText(getToken());
-        new AlertDialog.Builder(this)
-                .setTitle("首次设置 · GitHub 令牌")
-                .setMessage("用于把录音传到你的私密中转仓。只保存在本机，不会写进公开软件仓库；填一次即可，之后不再问。")
-                .setView(input)
-                .setPositiveButton("保存", (d, w) -> {
-                    String t = input.getText().toString().trim();
-                    if (t.isEmpty()) { toast("令牌不能为空"); return; }
-                    prefs.edit().putString(KEY_TOKEN, t).apply();
-                    refreshStatus();
-                    appendLog("令牌已保存到本机（不入库、不打日志）");
-                })
-                .setNegativeButton("取消", null)
-                .show();
-    }
-
-    private void refreshStatus() {
-        String t = getToken();
-        statusView.setText(t.isEmpty()
-                ? "状态：未设置令牌 · 点底部按钮填一次"
-                : "状态：已就绪 · 令牌已保存在本机 · 中转仓 " + RELAY_REPO + "（私密）");
-    }
-
-    // ── 题目：从公开软件仓库拉最新 questions.json，失败用内置兜底 ─────────
-    private void loadQuestions() {
+    // ── 语料 ──────────────────────────────────────────────────
+    private void loadCards(boolean fromAssets) {
+        if (fromAssets) {
+            try (InputStream in = getAssets().open("drill_cards.json")) {
+                parseCards(readAll(in));
+            } catch (Exception e) { log.error("assets_cards", e); }
+            return;
+        }
         new Thread(() -> {
             String body = null;
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(QUESTIONS_URL).openConnection();
-                c.setConnectTimeout(15000); c.setReadTimeout(20000);
-                c.setRequestMethod("GET");
+                HttpURLConnection c = (HttpURLConnection) new URL(CARDS_URL).openConnection();
+                c.setConnectTimeout(12000); c.setReadTimeout(15000); c.setRequestMethod("GET");
                 if (c.getResponseCode() == 200) body = readAll(c.getInputStream());
                 c.disconnect();
-            } catch (Exception ignored) { }
-            final List<String[]> parsed = new ArrayList<>();
-            if (body != null) {
-                try {
-                    JSONArray arr = new JSONArray(body);
-                    for (int i = 0; i < arr.length(); i++) {
-                        JSONObject o = arr.getJSONObject(i);
-                        parsed.add(new String[]{o.getString("qid"), o.optString("type", "") + " " + o.optString("scene", ""),
-                                o.optString("prompt", "")});
-                    }
-                } catch (Exception ignored) { }
-            }
-            if (parsed.isEmpty()) for (String[] q : DEFAULT_QUESTIONS) parsed.add(q);
-            final boolean fromCloud = body != null;   // body 被重新赋值，lambda 里要用 final 副本
+            } catch (Exception e) { log.error("cards_fetch", e); }
+            final String b = body;
             ui.post(() -> {
-                questions.clear(); questions.addAll(parsed);
-                qAdapter.clear();
-                for (String[] q : parsed) qAdapter.add(q[0] + "  ·  " + q[1]);
-                qAdapter.notifyDataSetChanged();
-                if (!parsed.isEmpty()) promptView.setText(parsed.get(0)[2]);
-                appendLog("题目已加载 " + parsed.size() + " 题" + (fromCloud ? "（云端最新）" : "（离线兜底）"));
+                if (b == null) { appendLog("语料云端拉取失败，用内置卡组（离线可用）"); return; }
+                try { parseCards(b); appendLog("语料已更新到最新（" + cards.size() + " 句）"); renderCard(); }
+                catch (Exception e) { log.error("cards_parse", e); }
             });
         }).start();
     }
 
-    private String currentQid() {
-        int pos = qSpinner.getSelectedItemPosition();
-        return (pos >= 0 && pos < questions.size()) ? questions.get(pos)[0] : "Q-unbound";
+    private void parseCards(String body) throws Exception {
+        JSONObject root = new JSONObject(body);
+        passLine = root.optInt("passScore", 70);
+        JSONArray arr = root.getJSONArray("cards");
+        List<JSONObject> tmp = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) tmp.add(arr.getJSONObject(i));
+        if (tmp.isEmpty()) throw new Exception("empty cards");
+        cards.clear(); cards.addAll(tmp);
+        if (idx >= cards.size()) idx = 0;
+        updateHead();
     }
 
-    // ── 录音：沿用现成开源 App 的 MediaRecorder 配置，改为 AAC/M4A ─────────
-    private void startRecording() {
-        try {
-            String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-            File dir = getExternalFilesDir(null);
-            if (dir != null && !dir.exists()) dir.mkdirs();
-            currentFile = new File(dir, "answer_" + stamp + "_" + currentQid() + ".m4a");
-            recorder = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
-            recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            recorder.setAudioSamplingRate(16000);
-            recorder.setAudioEncodingBitRate(64000);
-            recorder.setOutputFile(currentFile.getAbsolutePath());
-            recorder.prepare();
-            recorder.start();
-            recording = true;
-            recordStart = System.currentTimeMillis();
-            recBtn.setText("■  停止录音");
-            timerView.setText("录音中  0 秒 / 最长 90 秒");
-            ui.post(ticker);
-            appendLog("开始录音 · " + currentQid());
-        } catch (Exception e) {
-            releaseRecorder();
-            toast("录音启动失败：" + safeErr(e));
+    private void renderCard() {
+        if (cards.isEmpty()) return;
+        JSONObject c = cards.get(Math.min(idx, cards.size() - 1));
+        kindChip.setText(c.optString("kind", "语料"));
+        cardText.setText(c.optString("text", ""));
+        whyText.setText(c.optString("why", "") + "\n出处：" + c.optString("source", ""));
+        targetText.setText("第 " + (idx + 1) + " / " + cards.size() + " 句 · "
+                + c.optInt("chars") + " 字 · 目标约 " + (c.optInt("targetMs") / 1000) + " 秒"
+                + (passed.contains(c.optString("id")) ? " · 已过 ✓" : ""));
+        recHint.setText("照着上面这句，读出来");
+        timerText.setText("");
+        resultPanel.setVisibility(View.GONE);
+        wave.setLive(false);
+        updateHead();
+    }
+
+    private void updateHead() {
+        headInfo.setText("今日 " + passed.size() + " / " + Math.max(cards.size(), 1)
+                + " 句已过 · 过 " + passLine + " 分才解锁下一句");
+        progress.setProgress(cards.isEmpty() ? 0 : passed.size() * 100 / cards.size());
+        streakText.setText("🔥 连过 " + streak);
+        refreshStatus();
+    }
+
+    // ── 录音 → 本地打分 → 过/不过 ────────────────────────────────
+    private void onRecordTap() {
+        if (recording) { stopAndScore(); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            toast("先给麦克风权限"); return;
         }
+        if (cards.isEmpty()) { toast("语料还没装好"); return; }
+        JSONObject c = cards.get(Math.min(idx, cards.size() - 1));
+        int maxSec = Math.min(20, Math.max(4, c.optInt("targetMs") / 1000 + 5));
+        capture = new AudioCapture();
+        capture.setLevelListener((rms, ms) -> ui.post(() -> wave.push(rms)));
+        if (!capture.start(maxSec)) { toast("麦克风启动失败"); log.event("ERROR", "AudioRecord init"); return; }
+        recording = true; recStart = System.currentTimeMillis(); attemptNo++;
+        wave.setLive(true);
+        recBtn.setText("■  停止并打分"); recBtn.setTextColor(0xFFFFFFFF);
+        GradientDrawable rb = (GradientDrawable) recBtn.getBackground(); rb.setColor(0xFFE5484D);
+        resultPanel.setVisibility(View.GONE);
+        timerText.setText("● 录音中  0 秒 · 再点一下结束");
+        ui.post(ticker);
+        log.event("REC_START", "card=" + c.optString("id") + " attempt=" + attemptNo);
     }
 
-    private void stopRecording() {
-        if (!recording) return;
-        long dur = System.currentTimeMillis() - recordStart;
-        try { recorder.stop(); } catch (RuntimeException ignored) { }
-        releaseRecorder();
-        recording = false;
-        ui.removeCallbacks(ticker);
-        recBtn.setText("●  开始录音");
-        timerView.setText("已录 " + (dur / 1000) + " 秒 · 点「交题」上传");
-        appendLog("录音完成 · " + (dur / 1000) + " 秒 · " + currentQid());
-    }
-
-    private void releaseRecorder() {
-        try { if (recorder != null) { recorder.release(); } } catch (Exception ignored) { }
-        recorder = null;
-    }
-
-    // ── 交题：把音频原件 PUT 到私密中转仓 answers/ ────────────────────────
-    private void submitAnswer() {
-        if (recording) { toast("先停止录音"); return; }
-        if (currentFile == null || !currentFile.exists()) { toast("还没有录音，先点「开始录音」"); return; }
-        if (getToken().isEmpty()) { askToken(); return; }
-        final File file = currentFile;
-        final String qid = currentQid();
-        final String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        final String remoteName = stamp + "_" + qid + "_" + file.lastModified() + ".m4a";
-        submitBtn.setEnabled(false);
-        appendLog("上传中 · " + remoteName);
+    private void stopAndScore() {
+        recording = false; ui.removeCallbacks(ticker);
+        final short[] pcm = capture.pcm(); final int samples = capture.samples();
+        final int elapsed = capture.elapsedMs(); capture.stop(); capture = null;
+        wave.setLive(false);
+        recBtn.setText("●  开始跟读");
+        GradientDrawable rb = (GradientDrawable) recBtn.getBackground(); rb.setColor(0xFF2E9E6B);
+        timerText.setText("正在本地算分…");
+        log.event("REC_STOP", "samples=" + samples + " ms=" + elapsed);
+        final JSONObject card = cards.get(Math.min(idx, cards.size() - 1));
+        final long t0 = System.currentTimeMillis();
         new Thread(() -> {
-            String result;
-            try {
-                byte[] raw = readFile(file);
-                String b64 = Base64.encodeToString(raw, Base64.NO_WRAP);
-                JSONObject payload = new JSONObject();
-                payload.put("message", "answer " + qid + " " + stamp);
-                payload.put("content", b64);
-                payload.put("branch", BRANCH);
-                String path = ANSWERS_DIR + "/" + remoteName;
-                URL u = new URL("https://api.github.com/repos/" + RELAY_OWNER + "/" + RELAY_REPO
-                        + "/contents/" + path);
-                HttpURLConnection c = (HttpURLConnection) u.openConnection();
-                c.setConnectTimeout(30000); c.setReadTimeout(60000);
-                c.setRequestMethod("PUT");
-                c.setDoOutput(true);
-                c.setRequestProperty("Authorization", "Bearer " + getToken());
-                c.setRequestProperty("Accept", "application/vnd.github+json");
-                c.setRequestProperty("Content-Type", "application/json");
-                c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-                try (OutputStream os = c.getOutputStream()) {
-                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
-                }
-                int code = c.getResponseCode();
-                String resp = code >= 400 ? readAll(c.getErrorStream()) : readAll(c.getInputStream());
-                c.disconnect();
-                if (code == 200 || code == 201) {
-                    result = "已交题 " + qid + " · " + (raw.length / 1024) + " KB · 回来在对话里说「点评」";
-                } else {
-                    result = "上传失败 HTTP " + code + " · " + brief(resp);
-                }
-            } catch (Exception e) {
-                result = "上传失败：" + safeErr(e);
+            ScoreEngine.Result r;
+            try { r = ScoreEngine.score(pcm, samples, card.optInt("targetMs"), passLine); }
+            catch (Throwable e) {
+                log.error("score", e);
+                ui.post(() -> { timerText.setText("算分出错，已记日志"); toast("算分出错，日志里留了栈"); });
+                return;
             }
-            final String r = result;
-            ui.post(() -> {
-                submitBtn.setEnabled(true);
-                appendLog(r);
-                toast(r);
-                if (r.startsWith("已交题")) {
-                    currentFile = null;
-                    statusView.setText("状态：已交 " + qid + " · 回对话说「点评」就能拿报告");
-                }
-            });
+            log.event("SCORE_DONE", "ms=" + (System.currentTimeMillis() - t0) + " score=" + r.score);
+            log.attempt(card, r, attemptNo, elapsed);
+            ui.post(() -> showResult(card, r));
         }).start();
     }
 
-    // ── 小工具 ────────────────────────────────────────────────────────────
-    private static String readAll(InputStream in) throws Exception {
-        if (in == null) return "";
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192]; int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        in.close();
-        return out.toString("UTF-8");
-    }
-
-    private static byte[] readFile(File f) throws Exception {
-        try (FileInputStream in = new FileInputStream(f)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            return out.toByteArray();
+    private void showResult(JSONObject card, ScoreEngine.Result r) {
+        resultPanel.setVisibility(View.VISIBLE);
+        String color = r.score >= 80 ? "#2E9E6B" : (r.score >= 60 ? "#F5A524" : "#E5484D");
+        ring.set(r.score, color);
+        verdictText.setText(r.pass ? "通过 ✓" : (r.score >= 60 ? "差一点 · 卡住" : "没过 · 卡住"));
+        verdictText.setTextColor(Color.parseColor(color));
+        tipText.setText(r.tip);
+        barsBox.removeAllViews();
+        barRow("完整度", r.completeness); barRow("流畅度", r.fluency);
+        barRow("清晰度", r.clarity); barRow("韵律", r.prosody);
+        retryBtn.setVisibility(View.VISIBLE);
+        nextBtn.setVisibility(r.pass ? View.VISIBLE : View.GONE);   // 不过就卡住，不给下一句
+        timerText.setText(r.pass ? "过了，点「下一句」继续" : "再读一遍，过 " + passLine + " 分才走");
+        if (r.pass) {
+            passed.add(card.optString("id")); streak++;
+            log.event("PASS", "card=" + card.optString("id") + " streak=" + streak);
+        } else {
+            streak = 0;
+            log.event("FAIL", "card=" + card.optString("id") + " score=" + r.score);
         }
+        save(); updateHead();
+        appendLog((r.pass ? "通过 " : "未过 ") + r.score + " 分 · " + card.optString("id"));
     }
 
-    private String safeErr(Exception e) {
-        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return brief(m);
+    private void barRow(String label, int v) {
+        LinearLayout row = box(LinearLayout.HORIZONTAL, 0);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView l = text(label, 12, 0xFF6B7684, false);
+        row.addView(l, new LinearLayout.LayoutParams(dp(58), -2));
+        LinearLayout track = box(LinearLayout.HORIZONTAL, 0xFFEDF0F3);
+        View fill = new View(this);
+        GradientDrawable fd = new GradientDrawable();
+        fd.setColor(v >= 80 ? 0xFF2E9E6B : (v >= 60 ? 0xFFF5A524 : 0xFFE5484D));
+        fd.setCornerRadius(dp(6)); fill.setBackground(fd);
+        track.addView(fill, new LinearLayout.LayoutParams(0, dp(9), Math.max(v, 1)));
+        track.addView(new View(this), new LinearLayout.LayoutParams(0, dp(9), Math.max(100 - v, 1)));
+        row.addView(track, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView n = text(String.valueOf(v), 12, 0xFF3A4552, true);
+        n.setGravity(Gravity.END);
+        row.addView(n, new LinearLayout.LayoutParams(dp(30), -2));
+        barsBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        barsBox.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(6)));
     }
 
-    private String brief(String s) {
-        if (s == null) return "";
-        s = s.replace(getToken(), "***");   // 任何回显都不带令牌
-        return s.length() > 220 ? s.substring(0, 220) + "…" : s;
+    // ── 日志上传（手动；只有数字，没有音频）─────────────────────
+    private void doUpload() {
+        if (getToken().isEmpty()) { askToken(); return; }
+        statusText.setText("上传中…（只传日志，不传音频）");
+        final String t = getToken();
+        new Thread(() -> {
+            String res = log.upload(t);
+            ui.post(() -> { statusText.setText(res); appendLog(res); toast(res); updateHead(); });
+        }).start();
     }
 
-    private void appendLog(String line) {
-        String old = logView.getText().toString();
-        String stamp = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
-        logView.setText(stamp + "  " + line + (old.isEmpty() ? "" : "\n" + old));
+    // ── 令牌 / 进度 / 小工具 ───────────────────────────────────
+    private String getToken() { return prefs.getString(KEY_TOKEN, "").trim(); }
+
+    private void askToken() {
+        EditText in = new EditText(this);
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        in.setHint("ghp_ 开头的 PAT"); in.setText(getToken());
+        new AlertDialog.Builder(this)
+            .setTitle("首次设置 · GitHub 令牌")
+            .setMessage("只用来把「学习记录 + 运行日志」传到你的私密日志仓。音频绝不上传。存在本机，填一次即可；公开软件仓里没有任何令牌。")
+            .setView(in)
+            .setPositiveButton("保存", (d, w) -> {
+                String v = in.getText().toString().trim();
+                if (v.isEmpty()) { toast("令牌不能为空"); return; }
+                prefs.edit().putString(KEY_TOKEN, v).apply();
+                refreshStatus(); appendLog("令牌已保存到本机");
+            })
+            .setNegativeButton("取消", null).show();
+    }
+
+    private void refreshStatus() {
+        int n = log.pendingCount();
+        if (uploadBtn != null) uploadBtn.setText("↑ 上传运行日志" + (n > 0 ? "（" + n + " 条）" : ""));
+        if (statusText != null && statusText.getText().length() == 0)
+            statusText.setText("状态：就绪 · 音频只在本机算分 · 日志手动提交");
+    }
+
+    private void restore() {
+        idx = prefs.getInt(KEY_IDX, 0); streak = prefs.getInt(KEY_STREAK, 0);
+        String s = prefs.getString(KEY_PASSED, "");
+        passed.clear();
+        if (!s.isEmpty()) for (String x : s.split(",")) if (!x.isEmpty()) passed.add(x);
+    }
+
+    private void save() {
+        StringBuilder b = new StringBuilder();
+        for (String p : passed) { if (b.length() > 0) b.append(','); b.append(p); }
+        prefs.edit().putInt(KEY_IDX, idx).putInt(KEY_STREAK, streak).putString(KEY_PASSED, b.toString()).apply();
+    }
+
+    private void appendLog(String s) {
+        String old = logText.getText().toString();
+        String t = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date());
+        logText.setText(t + "  " + s + (old.isEmpty() ? "" : "\n" + old));
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
+    private LinearLayout box(int orient, int color) {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(orient);
+        GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(16));
+        l.setBackground(g);
+        return l;
+    }
+
+    private TextView text(String s, int size, int color, boolean bold) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        t.getPaint().setFakeBoldText(bold); return t;
+    }
+
+    private Button smallBtn(String s) {
+        Button b = new Button(this); b.setText(s); b.setTextSize(11); b.setAllCaps(false);
+        GradientDrawable g = new GradientDrawable(); g.setColor(0xFFE9EDF1); g.setCornerRadius(dp(14));
+        b.setBackground(g); b.setTextColor(0xFF3A4552);
+        return b;
+    }
+
+    private Button bigBtn(String s, int bg, int fg) {
+        Button b = new Button(this); b.setText(s); b.setTextSize(16); b.setAllCaps(false);
+        GradientDrawable g = new GradientDrawable(); g.setColor(bg); g.setCornerRadius(dp(16));
+        b.setBackground(g); b.setTextColor(fg);
+        return b;
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[8192]; int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        in.close(); return o.toString("UTF-8");
+    }
+
     @Override protected void onDestroy() {
         ui.removeCallbacks(ticker);
-        if (recording) stopRecording();
+        if (recording && capture != null) { capture.stop(); capture = null; }
+        log.event("APP_STOP");
         super.onDestroy();
     }
 }
