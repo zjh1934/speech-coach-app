@@ -33,7 +33,7 @@ public class WaveView extends View {
         super.onDraw(c);
         float w = getWidth(), h = getHeight();
         // 霜色胶囊：唯一的圆角容器，无阴影
-        p.setColor(Ui.FROST);
+        p.setColor(Ui.HAZE);
         c.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, p);
         float gap = Ui.dp(getContext(), 3);
         float bw = (w - Ui.dp(getContext(), 40) - gap * (bars.length - 1)) / bars.length;
@@ -43,9 +43,9 @@ public class WaveView extends View {
             float bh = Math.max(Ui.dp(getContext(), 3), v * (h - Ui.dp(getContext(), 22)));
             float x = x0 + i * (bw + gap);
             float y = (h - bh) / 2;
-            if (!live && v == 0f) p.setColor(Ui.RULE);
-            else if (v > 0.72f) p.setColor(Ui.VERM);
-            else p.setColor(Ui.PINE);
+            if (!live && v == 0f) p.setColor(Ui.HAZE);
+            else if (v > 0.72f) p.setColor(Ui.APRICOT);
+            else p.setColor(Ui.ACCENT);
             c.drawRoundRect(new RectF(x, y, x + bw, y + bh), bw / 2, bw / 2, p);
         }
     }
