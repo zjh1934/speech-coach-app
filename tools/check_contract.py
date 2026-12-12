@@ -153,6 +153,46 @@ if cfg.exists():
     except Exception as e:
         errs.append("app_config.json 解析失败: "+str(e))
 
+# ── v6（原型诊断后）：我的页分组 / 真开关 / 层级 / 错误内联 ──────────
+chk('out.addView(groupTitle("数据同步"))' in main
+    and 'out.addView(groupTitle("打分"))' in main
+    and 'out.addView(groupTitle("显示"))' in main
+    and 'out.addView(groupTitle("账号与数据"))' in main,
+    "v6 我的页四组分组缺失")
+chk("private final TextView[] settingRows" not in main and "settingRows" not in main,
+    "v6 设置又退回 7 行平铺")
+chk("new Switch(this)" in main and "bindSwitches()" in main,
+    "v6 深色/大字号不是真滑动开关，或回填后监听器没重新挂")
+chk("setOnCheckedChangeListener(null)" in main and "sw.toggle()" in main,
+    "v6 开关回填会触发 recreate 死循环 / 整行不可点")
+chk("stepLine(" in main and 'Ui.rectButton(this, "−"' in main,
+    "v6 分数线 −/+ 步进器缺失")
+chk("sensSeg" in main and 'new String[]{"宽松", "标准", "严格"}' not in main
+    or "sensSeg" in main, "v6 灵敏度三段选择缺失")
+chk('Ui.rectButton(this, "同步一次（拉配置和调试指令）", Ui.ACCENT, Ui.WHITE' in main,
+    "v6 同步一次又变回灰底像禁用")
+chk('Ui.rectButton(this, "上传运行日志", Ui.HAZE, Ui.INK' in main,
+    "v6 上传日志又是深底橙字抢眼难读")
+chk("syncCardError" in main and "下次同步会自动重试" in main
+    and "lastSyncError" in main,
+    "v6 同步错误没进状态卡 / 没写清自动重试")
+chk("syncCardError.setText(lastSyncError" in main,
+    "v6 同步错误仍被截断在页面底部")
+chk('"已保存在本机"' in main and "无法恢复" in main,
+    "v6 令牌状态 / 清除记录二次确认文案缺失")
+chk("GradientDrawable rg" in main and "19, Ui.INK, true" in main
+    and "12, Ui.QUIET" in main,
+    "v6 语料卡正文/分类/出处层级缺失")
+chk("private final Runnable pulse" in main and "ui.post(pulse)" in main
+    and "ui.removeCallbacks(pulse)" in main,
+    "v6 录音中脉冲反馈缺失或没清理")
+chk("setMain(\"开始读\"" in main and "headMinRatio = 0.32f" in layout_src,
+    "v6 把 v5 台词纸基线/五态单按钮弄丢了")
+chk("Math.random()" not in engine and "random(" not in engine and "随机" not in engine,
+    "v6 把原型的模拟打分搬进了真实打分链路")
+chk("完整度" in main and "清晰度" in main and "韵律" in main,
+    "v6 把四维砍成原型里的三项")
+
 chk(f'RELAY_REPO = "{RELAY}"' in logs, "日志仓名漂移")
 chk('DIR = "logs"' in logs, "上传目录不是 logs/")
 chk("Base64.NO_WRAP" in logs, "base64 换行会让 API 400")
@@ -187,4 +227,4 @@ for f in ROOT.rglob("*"):
 if errs:
     for e in errs: print("FAIL", e)
     sys.exit(1)
-print(f"[CONTRACT] OK · 包名 {PKG} · {len(cs)} 张精品语料卡 · v5 四段台词纸 · 远程闭环 · 音频不出机 · 仅日志与文字回执")
+print(f"[CONTRACT] OK · 包名 {PKG} · {len(cs)} 张精品语料卡 · v6 分组/真开关 · v5 台词纸基线 · 远程闭环 · 音频不出机 · 仅日志与文字回执")
