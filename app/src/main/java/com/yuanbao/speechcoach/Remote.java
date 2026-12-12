@@ -218,7 +218,7 @@ public class Remote {
             } catch (Exception e) {
                 if (attempt < 2) { try { Thread.sleep(250L * (attempt + 1)); }
                                    catch (InterruptedException ignored) { } continue; }
-                return "失败：" + brief(String.valueOf(e.getMessage()), token);
+                return "失败：" + brief(e.toString(), token);   // v6：getMessage() 常为 null，看不出类型
             }
         }
         return "失败：重试 3 次仍未写入";

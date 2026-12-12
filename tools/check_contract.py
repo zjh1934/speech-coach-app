@@ -193,6 +193,13 @@ chk("Math.random()" not in engine and "random(" not in engine and "随机" not i
 chk("完整度" in main and "清晰度" in main and "韵律" in main,
     "v6 把四维砍成原型里的三项")
 
+# v6.1：v5 真机回执实测「失败：null」+ 四块 0x0，远程坐标仍未拿到
+chk("e.toString()" in remote, "v6 异常仍只报 null，看不出类型")
+chk("layout_ready" in main and "practiceRoot.post" in main,
+    "v6 DUMP_LAYOUT 仍在首帧布局前取坐标（四块 0x0）")
+chk("getWidth() <= 0 || practiceRoot.getHeight() <= 0" in main,
+    "v6 布局未完成时的排队保护缺失")
+
 chk(f'RELAY_REPO = "{RELAY}"' in logs, "日志仓名漂移")
 chk('DIR = "logs"' in logs, "上传目录不是 logs/")
 chk("Base64.NO_WRAP" in logs, "base64 换行会让 API 400")

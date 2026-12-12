@@ -371,7 +371,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
              .put("ts", System.currentTimeMillis())
              .put("screen", getResources().getDisplayMetrics().widthPixels + "x"
                     + getResources().getDisplayMetrics().heightPixels)
-             .put("cards", cards.size()).put("idx", idx).put("page", page);
+             .put("cards", cards.size()).put("idx", idx).put("page", page)
+             .put("layout_ready", practiceRoot != null && practiceRoot.getWidth() > 0
+                     && practiceRoot.getHeight() > 0);
             if (practiceRoot instanceof PracticeLayout)
                 o.put("blocks", ((PracticeLayout) practiceRoot).measuredSummary());
             View[] vs = {rootView, content, practiceRoot, streakChip, kindChip, sentence,
@@ -1284,8 +1286,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 recreate();
                 return "已清掉指令配色，下次启动回到公开仓配置";
             case "DUMP_LAYOUT": {
+                // v5 真机回执实测：指令跑在首帧布局之前，四块都是 0x0 @0,0。
+                // 等到 View 真正有尺寸再写，否则排队到布局完成后执行。
+                if (practiceRoot == null) return "练习页还没建好";
+                if (practiceRoot.getWidth() <= 0 || practiceRoot.getHeight() <= 0) {
+                    practiceRoot.post(() -> remote.layoutDump(token, dumpLayout()));
+                    return "布局尚未完成，已排队到布局后写快照（不用重复下发）";
+                }
                 String res = remote.layoutDump(token, dumpLayout());
-                return "布局坐标已写 " + res + " · " 
+                return "布局坐标已写 " + res + " · "
                         + (practiceRoot instanceof PracticeLayout
                            ? ((PracticeLayout) practiceRoot).measuredSummary() : "");
             }
